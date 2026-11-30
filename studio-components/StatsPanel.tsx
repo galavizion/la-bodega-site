@@ -1,0 +1,401 @@
+import React, { useState, useEffect, useCallback } from "react";
+
+type Stats = {
+  period: { days: number; since: string };
+  orders: {
+    total: number; confirmed: number; pending: number; cancelled: number;
+    revenue: number; revenueToday: number; ordersToday: number; avgTicket: number;
+  };
+  customers: number;
+  topBySales: { title: string; slug: string; qty: number; revenue: number }[];
+  topByQty: { title: string; slug: string; qty: number; revenue: number }[];
+  recentOrders: {
+    orderNumber: string; status: string; total: number; createdAt: string;
+    customerName: string; customerEmail: string; paymentMethod: string; itemCount: number;
+  }[];
+  abandonedCarts: {
+    orderNumber: string; status: string; total: number; createdAt: string;
+    customerName: string; customerEmail: string; paymentMethod: string; itemCount: number; age: string;
+  }[];
+  analytics: {
+    totalPageViews: number;
+    topPages: { slug: string; title: string; count: number }[];
+    totalProductViews: number;
+    topProductViews: { slug: string; title: string; count: number }[];
+    totalAddToCarts: number;
+    topAddToCarts: { slug: string; title: string; count: number }[];
+    totalCheckoutStarts: number;
+  };
+  hourly: number[];
+  daily: { day: string; views: number; carts: number; checkouts: number }[];
+  categoryStats: { category: string; orders: number; revenue: number }[];
+};
+
+const fmt = (n: number) => n?.toLocaleString("es-MX", { style: "currency", currency: "MXN" }) ?? "$0";
+const num = (n: number) => n?.toLocaleString("es-MX") ?? "0";
+const pct = (a: number, b: number) => b ? ((a / b) * 100).toFixed(1) + "%" : "—";
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: "⏳ Pendiente", awaiting_payment: "💳 Esperando pago",
+  confirmed: "✅ Confirmado", processing: "📦 En preparación",
+  shipped: "🚚 Enviado", delivered: "🏠 Entregado",
+  cancelled: "❌ Cancelado", deleted: "🗑️ Eliminado",
+};
+
+const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => `${i}:00`);
+
+export function StatsPanel() {
+  const [stats, setStats] = useState<Stats | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [days, setDays] = useState(30);
+  const [tab, setTab] = useState<"overview" | "products" | "analytics" | "orders">("overview");
+
+  const load = useCallback(() => {
+    setLoading(true);
+    setError("");
+    const base = window.location.origin;
+    fetch(`${base}/api/admin/stats?days=${days}`)
+      .then((r) => { if (!r.ok) throw new Error(`HTTP ${r.status}`); return r.json(); })
+      .then((d) => { setStats(d); setLoading(false); })
+      .catch((e) => { setError(e.message); setLoading(false); });
+  }, [days]);
+
+  useEffect(() => { load(); }, [load]);
+
+  if (loading) return <div style={styles.center}><p style={styles.loading}>Cargando estadísticas…</p></div>;
+  if (error) return <div style={styles.center}><p style={styles.error}>Error: {error}</p><button onClick={load} style={styles.btn}>Reintentar</button></div>;
+  if (!stats) return null;
+
+  const o = stats.orders;
+  const a = stats.analytics;
+  const totalFunnel = a.totalPageViews || 1;
+
+  return (
+    <div style={styles.container}>
+      <div style={styles.header}>
+        <h2 style={styles.title}>📊 Estadísticas</h2>
+        <div style={styles.controls}>
+          {[7, 15, 30, 60, 90].map((d) => (
+            <button key={d} onClick={() => setDays(d)}
+              style={d === days ? { ...styles.btn, ...styles.btnActive } : styles.btn}>
+              {d}d
+            </button>
+          ))}
+          <button onClick={load} style={styles.btn}>🔄</button>
+        </div>
+      </div>
+
+      <div style={styles.tabs}>
+        {(["overview", "products", "analytics", "orders"] as const).map((t) => (
+          <button key={t} onClick={() => setTab(t)}
+            style={t === tab ? { ...styles.tab, ...styles.tabActive } : styles.tab}>
+            {{ overview: "📈 Resumen", products: "📦 Productos", analytics: "👁 Analítica", orders: "🧾 Pedidos" }[t]}
+          </button>
+        ))}
+      </div>
+
+      {tab === "overview" && <OverviewTab stats={stats} />}
+      {tab === "products" && <ProductsTab stats={stats} />}
+      {tab === "analytics" && <AnalyticsTab stats={stats} />}
+      {tab === "orders" && <OrdersTab stats={stats} />}
+    </div>
+  );
+}
+
+function KpiCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div style={styles.kpi}>
+      <div style={styles.kpiLabel}>{label}</div>
+      <div style={styles.kpiValue}>{value}</div>
+      {sub && <div style={styles.kpiSub}>{sub}</div>}
+    </div>
+  );
+}
+
+function OverviewTab({ stats }: { stats: Stats }) {
+  const o = stats.orders;
+  const a = stats.analytics;
+  const maxHour = Math.max(...stats.hourly, 1);
+
+  return (
+    <div>
+      <div style={styles.grid4}>
+        <KpiCard label="Ingresos" value={fmt(o.revenue)} sub={`Hoy: ${fmt(o.revenueToday)}`} />
+        <KpiCard label="Pedidos" value={num(o.total)} sub={`Hoy: ${num(o.ordersToday)}`} />
+        <KpiCard label="Ticket promedio" value={fmt(o.avgTicket)} />
+        <KpiCard label="Clientes" value={num(stats.customers)} />
+        <KpiCard label="Confirmados" value={num(o.confirmed)} sub={pct(o.confirmed, o.total)} />
+        <KpiCard label="Pendientes" value={num(o.pending)} />
+        <KpiCard label="Cancelados" value={num(o.cancelled)} />
+        <KpiCard label="Carritos abandonados" value={num(stats.abandonedCarts.length)} />
+      </div>
+
+      <h3 style={styles.sectionTitle}>Embudo de conversión</h3>
+      <FunnelBar steps={[
+        { label: "Visitas", value: a.totalPageViews },
+        { label: "Vistas producto", value: a.totalProductViews },
+        { label: "Agregar al carrito", value: a.totalAddToCarts },
+        { label: "Checkout", value: a.totalCheckoutStarts },
+        { label: "Pedidos", value: o.total },
+      ]} />
+
+      <h3 style={styles.sectionTitle}>Actividad por hora</h3>
+      <div style={styles.hourlyGrid}>
+        {stats.hourly.map((v, i) => (
+          <div key={i} style={styles.hourlyCol}>
+            <div style={{ ...styles.hourlyBar, height: `${(v / maxHour) * 60}px`, background: v > maxHour * 0.7 ? "#e74c3c" : v > maxHour * 0.4 ? "#f39c12" : "#3498db" }} />
+            <div style={styles.hourlyLabel}>{i}</div>
+          </div>
+        ))}
+      </div>
+
+      {stats.daily.length > 1 && <>
+        <h3 style={styles.sectionTitle}>Tendencia diaria</h3>
+        <DailyChart daily={stats.daily} />
+      </>}
+    </div>
+  );
+}
+
+function FunnelBar({ steps }: { steps: { label: string; value: number }[] }) {
+  const max = Math.max(...steps.map((s) => s.value), 1);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, marginBottom: 20 }}>
+      {steps.map((s, i) => (
+        <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <div style={{ width: 140, fontSize: 12, textAlign: "right", color: "#888" }}>{s.label}</div>
+          <div style={{ flex: 1, background: "#1a1a2e", borderRadius: 4, height: 22, overflow: "hidden" }}>
+            <div style={{ width: `${(s.value / max) * 100}%`, height: "100%", background: `hsl(${200 - i * 40}, 70%, 50%)`, borderRadius: 4, transition: "width 0.5s" }} />
+          </div>
+          <div style={{ width: 70, fontSize: 12, fontWeight: 600 }}>{num(s.value)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function DailyChart({ daily }: { daily: Stats["daily"] }) {
+  const maxV = Math.max(...daily.map((d) => d.views), 1);
+  const w = Math.max(daily.length * 24, 300);
+  const h = 120;
+  const points = (key: "views" | "carts" | "checkouts", color: string) => {
+    const pts = daily.map((d, i) => `${(i / (daily.length - 1)) * (w - 20) + 10},${h - 10 - ((d[key] / maxV) * (h - 20))}`);
+    return <polyline points={pts.join(" ")} fill="none" stroke={color} strokeWidth={2} />;
+  };
+  return (
+    <div style={{ overflowX: "auto", marginBottom: 20 }}>
+      <svg width={w} height={h + 30} style={{ display: "block" }}>
+        {points("views", "#3498db")}
+        {points("carts", "#f39c12")}
+        {points("checkouts", "#2ecc71")}
+        <g style={{ fontSize: 9, fill: "#888" }}>
+          {daily.filter((_, i) => i % Math.ceil(daily.length / 8) === 0).map((d, i, arr) => (
+            <text key={i} x={(daily.indexOf(d) / (daily.length - 1)) * (w - 20) + 10} y={h + 20} textAnchor="middle">
+              {d.day.slice(5)}
+            </text>
+          ))}
+        </g>
+      </svg>
+      <div style={{ display: "flex", gap: 16, fontSize: 11, color: "#888", marginTop: 4 }}>
+        <span>🔵 Visitas</span> <span>🟡 Carrito</span> <span>🟢 Checkout</span>
+      </div>
+    </div>
+  );
+}
+
+function ProductsTab({ stats }: { stats: Stats }) {
+  return (
+    <div>
+      <h3 style={styles.sectionTitle}>Top por ventas ($)</h3>
+      <table style={styles.table}>
+        <thead><tr><th style={styles.th}>#</th><th style={styles.th}>Producto</th><th style={styles.thR}>Cant.</th><th style={styles.thR}>Ingresos</th></tr></thead>
+        <tbody>
+          {stats.topBySales.map((p, i) => (
+            <tr key={i} style={i % 2 === 0 ? styles.trEven : undefined}>
+              <td style={styles.td}>{i + 1}</td>
+              <td style={styles.td}>{p.title || p.slug}</td>
+              <td style={styles.tdR}>{num(p.qty)}</td>
+              <td style={styles.tdR}>{fmt(p.revenue)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <h3 style={styles.sectionTitle}>Top por cantidad</h3>
+      <table style={styles.table}>
+        <thead><tr><th style={styles.th}>#</th><th style={styles.th}>Producto</th><th style={styles.thR}>Cant.</th><th style={styles.thR}>Ingresos</th></tr></thead>
+        <tbody>
+          {stats.topByQty.map((p, i) => (
+            <tr key={i} style={i % 2 === 0 ? styles.trEven : undefined}>
+              <td style={styles.td}>{i + 1}</td>
+              <td style={styles.td}>{p.title || p.slug}</td>
+              <td style={styles.tdR}>{num(p.qty)}</td>
+              <td style={styles.tdR}>{fmt(p.revenue)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {stats.categoryStats.length > 0 && <>
+        <h3 style={styles.sectionTitle}>Ventas por categoría</h3>
+        <table style={styles.table}>
+          <thead><tr><th style={styles.th}>Categoría</th><th style={styles.thR}>Pedidos</th><th style={styles.thR}>Ingresos</th></tr></thead>
+          <tbody>
+            {stats.categoryStats.map((c, i) => (
+              <tr key={i} style={i % 2 === 0 ? styles.trEven : undefined}>
+                <td style={styles.td}>{c.category}</td>
+                <td style={styles.tdR}>{num(c.orders)}</td>
+                <td style={styles.tdR}>{fmt(c.revenue)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>}
+    </div>
+  );
+}
+
+function AnalyticsTab({ stats }: { stats: Stats }) {
+  const a = stats.analytics;
+  return (
+    <div>
+      <div style={styles.grid4}>
+        <KpiCard label="Vistas de página" value={num(a.totalPageViews)} />
+        <KpiCard label="Vistas de producto" value={num(a.totalProductViews)} />
+        <KpiCard label="Agregar al carrito" value={num(a.totalAddToCarts)} />
+        <KpiCard label="Inicios de checkout" value={num(a.totalCheckoutStarts)} />
+      </div>
+
+      <h3 style={styles.sectionTitle}>Páginas más visitadas</h3>
+      <RankTable items={a.topPages} />
+
+      <h3 style={styles.sectionTitle}>Productos más vistos</h3>
+      <RankTable items={a.topProductViews} />
+
+      <h3 style={styles.sectionTitle}>Más agregados al carrito</h3>
+      <RankTable items={a.topAddToCarts} />
+    </div>
+  );
+}
+
+function RankTable({ items }: { items: { slug: string; title: string; count: number }[] }) {
+  if (!items.length) return <p style={{ color: "#888", fontSize: 13 }}>Sin datos aún</p>;
+  const max = items[0]?.count ?? 1;
+  return (
+    <div style={{ marginBottom: 20 }}>
+      {items.map((item, i) => (
+        <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
+          <div style={{ width: 24, fontSize: 12, color: "#888", textAlign: "right" }}>{i + 1}</div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontSize: 13 }}>{item.title || item.slug}</div>
+            <div style={{ height: 4, background: "#1a1a2e", borderRadius: 2, marginTop: 2 }}>
+              <div style={{ width: `${(item.count / max) * 100}%`, height: "100%", background: "#3498db", borderRadius: 2 }} />
+            </div>
+          </div>
+          <div style={{ width: 50, fontSize: 12, fontWeight: 600, textAlign: "right" }}>{num(item.count)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function OrdersTab({ stats }: { stats: Stats }) {
+  return (
+    <div>
+      <h3 style={styles.sectionTitle}>Pedidos recientes</h3>
+      <div style={{ overflowX: "auto" }}>
+        <table style={styles.table}>
+          <thead>
+            <tr>
+              <th style={styles.th}>#</th><th style={styles.th}>Estado</th><th style={styles.th}>Cliente</th>
+              <th style={styles.thR}>Items</th><th style={styles.thR}>Total</th><th style={styles.th}>Fecha</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.recentOrders.map((o, i) => (
+              <tr key={i} style={i % 2 === 0 ? styles.trEven : undefined}>
+                <td style={styles.td}>{o.orderNumber}</td>
+                <td style={styles.td}>{STATUS_LABELS[o.status] ?? o.status}</td>
+                <td style={styles.td}>{o.customerName}</td>
+                <td style={styles.tdR}>{o.itemCount}</td>
+                <td style={styles.tdR}>{fmt(o.total)}</td>
+                <td style={styles.td}>{new Date(o.createdAt).toLocaleDateString("es-MX")}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {stats.abandonedCarts.length > 0 && <>
+        <h3 style={styles.sectionTitle}>Carritos abandonados ({stats.abandonedCarts.length})</h3>
+        <div style={{ overflowX: "auto" }}>
+          <table style={styles.table}>
+            <thead>
+              <tr>
+                <th style={styles.th}>#</th><th style={styles.th}>Cliente</th>
+                <th style={styles.thR}>Items</th><th style={styles.thR}>Total</th><th style={styles.th}>Hace</th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.abandonedCarts.map((c, i) => (
+                <tr key={i} style={i % 2 === 0 ? styles.trEven : undefined}>
+                  <td style={styles.td}>{c.orderNumber}</td>
+                  <td style={styles.td}>{c.customerName || c.customerEmail}</td>
+                  <td style={styles.tdR}>{c.itemCount}</td>
+                  <td style={styles.tdR}>{fmt(c.total)}</td>
+                  <td style={styles.td}>{formatAge(c.age)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </>}
+    </div>
+  );
+}
+
+function formatAge(iso: string) {
+  if (!iso) return "—";
+  const secs = parseDuration(iso);
+  if (secs < 3600) return `${Math.round(secs / 60)}m`;
+  if (secs < 86400) return `${Math.round(secs / 3600)}h`;
+  return `${Math.round(secs / 86400)}d`;
+}
+
+function parseDuration(s: string): number {
+  const m = s.match(/PT?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+(?:\.\d+)?)S)?/i);
+  if (!m) return 0;
+  return (parseInt(m[1] ?? "0") * 3600) + (parseInt(m[2] ?? "0") * 60) + parseFloat(m[3] ?? "0");
+}
+
+const styles: Record<string, React.CSSProperties> = {
+  container: { padding: 20, maxWidth: 1100, margin: "0 auto", fontFamily: "-apple-system, BlinkMacSystemFont, sans-serif", color: "#e0e0e0" },
+  center: { display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: 300 },
+  loading: { color: "#888", fontSize: 16 },
+  error: { color: "#e74c3c", fontSize: 14 },
+  header: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 10 },
+  title: { margin: 0, fontSize: 22, fontWeight: 700 },
+  controls: { display: "flex", gap: 6 },
+  btn: { padding: "6px 12px", border: "1px solid #333", borderRadius: 6, background: "#1a1a2e", color: "#ccc", cursor: "pointer", fontSize: 13 },
+  btnActive: { background: "#3498db", color: "#fff", borderColor: "#3498db" },
+  tabs: { display: "flex", gap: 4, marginBottom: 20, borderBottom: "1px solid #333", paddingBottom: 8 },
+  tab: { padding: "8px 16px", border: "none", borderRadius: "6px 6px 0 0", background: "transparent", color: "#888", cursor: "pointer", fontSize: 13 },
+  tabActive: { background: "#1a1a2e", color: "#fff", fontWeight: 600 },
+  grid4: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: 12, marginBottom: 20 },
+  kpi: { background: "#1a1a2e", borderRadius: 8, padding: "14px 16px" },
+  kpiLabel: { fontSize: 11, color: "#888", textTransform: "uppercase" as const, letterSpacing: 0.5 },
+  kpiValue: { fontSize: 22, fontWeight: 700, marginTop: 4 },
+  kpiSub: { fontSize: 12, color: "#888", marginTop: 2 },
+  sectionTitle: { fontSize: 15, fontWeight: 600, margin: "24px 0 12px", borderBottom: "1px solid #333", paddingBottom: 6 },
+  table: { width: "100%", borderCollapse: "collapse" as const, fontSize: 13, marginBottom: 16 },
+  th: { textAlign: "left" as const, padding: "8px 10px", borderBottom: "1px solid #333", color: "#888", fontWeight: 500, fontSize: 11, textTransform: "uppercase" as const },
+  thR: { textAlign: "right" as const, padding: "8px 10px", borderBottom: "1px solid #333", color: "#888", fontWeight: 500, fontSize: 11, textTransform: "uppercase" as const },
+  td: { padding: "7px 10px", borderBottom: "1px solid #1a1a2e" },
+  tdR: { padding: "7px 10px", borderBottom: "1px solid #1a1a2e", textAlign: "right" as const },
+  trEven: { background: "rgba(255,255,255,0.02)" },
+  hourlyGrid: { display: "flex", gap: 2, alignItems: "flex-end", height: 80, marginBottom: 20 },
+  hourlyCol: { flex: 1, display: "flex", flexDirection: "column" as const, alignItems: "center" },
+  hourlyBar: { width: "100%", minWidth: 8, borderRadius: "3px 3px 0 0", transition: "height 0.3s" },
+  hourlyLabel: { fontSize: 9, color: "#888", marginTop: 2 },
+};

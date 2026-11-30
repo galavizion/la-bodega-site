@@ -12,11 +12,17 @@ const sanity = createClient({
 });
 
 export const GET: APIRoute = async ({ request }) => {
+  const url = new URL(request.url);
   if (import.meta.env.PROD) {
-    return json({ error: "No autorizado" }, 403);
+    const key = url.searchParams.get("key");
+    const secret = import.meta.env.STATS_API_KEY;
+    const referer = request.headers.get("referer") ?? "";
+    const sameOrigin = referer.startsWith(url.origin);
+    if (!sameOrigin && key !== secret) {
+      return json({ error: "No autorizado" }, 403);
+    }
   }
 
-  const url = new URL(request.url);
   const days = Math.min(Number(url.searchParams.get("days")) || 30, 365);
   const since = new Date(Date.now() - days * 86400000).toISOString();
 

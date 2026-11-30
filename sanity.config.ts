@@ -9,6 +9,7 @@ import { DuplicatePageAction } from "./studio-components/DuplicatePageAction";
 import { DownloadOrderPdfAction } from "./studio-components/DownloadOrderPdfAction";
 import { FamilyManagerPanel } from "./studio-components/FamilyManagerPanel";
 import { CreditCashbackAction } from "./studio-components/CreditCashbackAction";
+import { StatsPanel } from "./studio-components/StatsPanel";
 
 export default defineConfig({
   projectId: "a7b3q6z9",
@@ -24,6 +25,18 @@ export default defineConfig({
         return S.list()
           .title("Panel")
           .items([
+            // ── Estadísticas ──────────────────────────
+            S.listItem()
+              .title("📊 Estadísticas")
+              .id("estadisticas")
+              .child(
+                S.component()
+                  .title("Estadísticas")
+                  .component(StatsPanel)
+              ),
+
+            S.divider(),
+
             // ── Configuración ──────────────────────────
             S.listItem()
               .title("⚙️ Configuración del sitio")
