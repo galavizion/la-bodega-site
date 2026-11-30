@@ -57,20 +57,20 @@ export const GET: APIRoute = async ({ request }) => {
     `, { since }),
 
     sanity.fetch<any[]>(`
-      *[_type=="order"] | order(createdAt desc) [0...10] {
+      *[_type=="order" && createdAt >= $since] | order(createdAt desc) [0...50] {
         orderNumber, status, total, createdAt,
         "customerName": customer.name,
         "customerEmail": customer.email,
         paymentMethod,
         "itemCount": count(items)
       }
-    `),
+    `, { since }),
 
     sanity.fetch<number>(`count(array::unique(*[_type=="order" && createdAt >= $since].customer.email))`, { since }),
 
     sanity.fetch<any[]>(`
-      *[_type=="order" && status in ["pending","awaiting_payment"] && dateTime(createdAt) < dateTime(now()) - 60*60*2]
-      | order(createdAt desc) [0...20] {
+      *[_type=="order" && createdAt >= $since && status in ["pending","awaiting_payment"] && dateTime(createdAt) < dateTime(now()) - 60*60*2]
+      | order(createdAt desc) [0...50] {
         orderNumber, status, total, createdAt,
         "customerName": customer.name,
         "customerEmail": customer.email,
@@ -78,7 +78,7 @@ export const GET: APIRoute = async ({ request }) => {
         "itemCount": count(items),
         "age": string(dateTime(now()) - dateTime(createdAt))
       }
-    `),
+    `, { since }),
 
     safeQuery(pool, `
       SELECT event, slug, title, COUNT(*)::int AS count
