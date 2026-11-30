@@ -1,4 +1,6 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { jsPDF } from "jspdf";
+import autoTable from "jspdf-autotable";
 
 type Stats = {
   period: { days: number; since: string };
@@ -44,6 +46,209 @@ const STATUS_LABELS: Record<string, string> = {
 
 const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => `${i}:00`);
 
+function exportPdf(stats: Stats, days: number) {
+  const doc = new jsPDF();
+  const o = stats.orders;
+  const a = stats.analytics;
+  const today = new Date().toLocaleDateString("es-MX", { year: "numeric", month: "long", day: "numeric" });
+  let y = 15;
+
+  doc.setFontSize(18);
+  doc.text("La Bodega del Instalador — Estadísticas", 14, y);
+  y += 8;
+  doc.setFontSize(10);
+  doc.setTextColor(120);
+  doc.text(`Periodo: últimos ${days} días · Generado: ${today}`, 14, y);
+  doc.setTextColor(0);
+  y += 10;
+
+  doc.setFontSize(13);
+  doc.text("Resumen general", 14, y);
+  y += 6;
+  autoTable(doc, {
+    startY: y,
+    head: [["Métrica", "Valor"]],
+    body: [
+      ["Ingresos totales", fmt(o.revenue)],
+      ["Ingresos hoy", fmt(o.revenueToday)],
+      ["Total pedidos", num(o.total)],
+      ["Pedidos hoy", num(o.ordersToday)],
+      ["Confirmados", `${num(o.confirmed)} (${pct(o.confirmed, o.total)})`],
+      ["Pendientes", num(o.pending)],
+      ["Cancelados", num(o.cancelled)],
+      ["Ticket promedio", fmt(o.avgTicket)],
+      ["Clientes únicos", num(stats.customers)],
+      ["Carritos abandonados", num(stats.abandonedCarts.length)],
+    ],
+    theme: "striped",
+    headStyles: { fillColor: [52, 152, 219] },
+    styles: { fontSize: 9 },
+  });
+  y = (doc as any).lastAutoTable.finalY + 10;
+
+  doc.setFontSize(13);
+  doc.text("Embudo de conversión", 14, y);
+  y += 6;
+  autoTable(doc, {
+    startY: y,
+    head: [["Paso", "Cantidad", "% vs Visitas"]],
+    body: [
+      ["Visitas a página", num(a.totalPageViews), "100%"],
+      ["Vistas de producto", num(a.totalProductViews), pct(a.totalProductViews, a.totalPageViews)],
+      ["Agregar al carrito", num(a.totalAddToCarts), pct(a.totalAddToCarts, a.totalPageViews)],
+      ["Inicio de checkout", num(a.totalCheckoutStarts), pct(a.totalCheckoutStarts, a.totalPageViews)],
+      ["Pedidos", num(o.total), pct(o.total, a.totalPageViews)],
+    ],
+    theme: "striped",
+    headStyles: { fillColor: [46, 204, 113] },
+    styles: { fontSize: 9 },
+  });
+  y = (doc as any).lastAutoTable.finalY + 10;
+
+  if (stats.topBySales.length) {
+    if (y > 240) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text("Top productos por ventas", 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Producto", "Cantidad", "Ingresos"]],
+      body: stats.topBySales.map((p, i) => [i + 1, p.title || p.slug, num(p.qty), fmt(p.revenue)]),
+      theme: "striped",
+      headStyles: { fillColor: [243, 156, 18] },
+      styles: { fontSize: 9 },
+      columnStyles: { 0: { cellWidth: 10 }, 2: { halign: "right" }, 3: { halign: "right" } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  if (stats.topByQty.length) {
+    if (y > 240) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text("Top productos por cantidad", 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Producto", "Cantidad", "Ingresos"]],
+      body: stats.topByQty.map((p, i) => [i + 1, p.title || p.slug, num(p.qty), fmt(p.revenue)]),
+      theme: "striped",
+      headStyles: { fillColor: [155, 89, 182] },
+      styles: { fontSize: 9 },
+      columnStyles: { 0: { cellWidth: 10 }, 2: { halign: "right" }, 3: { halign: "right" } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  if (stats.categoryStats.length) {
+    if (y > 240) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text("Ventas por categoría", 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["Categoría", "Pedidos", "Ingresos"]],
+      body: stats.categoryStats.map((c) => [c.category, num(c.orders), fmt(c.revenue)]),
+      theme: "striped",
+      headStyles: { fillColor: [231, 76, 60] },
+      styles: { fontSize: 9 },
+      columnStyles: { 1: { halign: "right" }, 2: { halign: "right" } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  if (a.topPages.length) {
+    if (y > 220) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text("Páginas más visitadas", 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Página", "Visitas"]],
+      body: a.topPages.map((p, i) => [i + 1, p.title || p.slug, num(p.count)]),
+      theme: "striped",
+      headStyles: { fillColor: [52, 73, 94] },
+      styles: { fontSize: 9 },
+      columnStyles: { 0: { cellWidth: 10 }, 2: { halign: "right" } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  if (a.topProductViews.length) {
+    if (y > 220) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text("Productos más vistos", 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Producto", "Vistas"]],
+      body: a.topProductViews.map((p, i) => [i + 1, p.title || p.slug, num(p.count)]),
+      theme: "striped",
+      headStyles: { fillColor: [52, 152, 219] },
+      styles: { fontSize: 9 },
+      columnStyles: { 0: { cellWidth: 10 }, 2: { halign: "right" } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  if (a.topAddToCarts.length) {
+    if (y > 220) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text("Más agregados al carrito", 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Producto", "Veces"]],
+      body: a.topAddToCarts.map((p, i) => [i + 1, p.title || p.slug, num(p.count)]),
+      theme: "striped",
+      headStyles: { fillColor: [243, 156, 18] },
+      styles: { fontSize: 9 },
+      columnStyles: { 0: { cellWidth: 10 }, 2: { halign: "right" } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  if (stats.recentOrders.length) {
+    if (y > 200) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text("Pedidos recientes", 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Estado", "Cliente", "Items", "Total", "Fecha"]],
+      body: stats.recentOrders.map((r) => [
+        r.orderNumber, STATUS_LABELS[r.status]?.replace(/[^\w\s]/g, "").trim() ?? r.status,
+        r.customerName, r.itemCount, fmt(r.total),
+        new Date(r.createdAt).toLocaleDateString("es-MX"),
+      ]),
+      theme: "striped",
+      headStyles: { fillColor: [52, 73, 94] },
+      styles: { fontSize: 8 },
+      columnStyles: { 3: { halign: "right" }, 4: { halign: "right" } },
+    });
+    y = (doc as any).lastAutoTable.finalY + 10;
+  }
+
+  if (stats.abandonedCarts.length) {
+    if (y > 220) { doc.addPage(); y = 15; }
+    doc.setFontSize(13);
+    doc.text(`Carritos abandonados (${stats.abandonedCarts.length})`, 14, y);
+    y += 6;
+    autoTable(doc, {
+      startY: y,
+      head: [["#", "Cliente", "Items", "Total"]],
+      body: stats.abandonedCarts.map((c) => [
+        c.orderNumber, c.customerName || c.customerEmail, c.itemCount, fmt(c.total),
+      ]),
+      theme: "striped",
+      headStyles: { fillColor: [231, 76, 60] },
+      styles: { fontSize: 8 },
+      columnStyles: { 2: { halign: "right" }, 3: { halign: "right" } },
+    });
+  }
+
+  doc.save(`estadisticas-${days}d-${new Date().toISOString().slice(0, 10)}.pdf`);
+}
+
 export function StatsPanel() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,6 +288,7 @@ export function StatsPanel() {
             </button>
           ))}
           <button onClick={load} style={styles.btn}>🔄</button>
+          <button onClick={() => stats && exportPdf(stats, days)} style={{ ...styles.btn, background: "#c0392b", color: "#fff", borderColor: "#c0392b" }}>📄 PDF</button>
         </div>
       </div>
 
