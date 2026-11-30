@@ -1,0 +1,562 @@
+---
+import AdminNav from "../../components/AdminNav.astro";
+
+export const prerender = false;
+
+const isDev = import.meta.env.DEV;
+if (!isDev) {
+  return Astro.redirect("/");
+}
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Estadísticas | Admin</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+      min-height: 100vh;
+      padding: 40px 20px;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    .sub { opacity: .6; margin: 0 0 20px; font-size: 14px; }
+
+    /* Period selector */
+    .toolbar {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px;
+    }
+    .period-btn {
+      padding: 6px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.05); color: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: background .2s;
+    }
+    .period-btn:hover { background: rgba(255,255,255,.1); }
+    .period-btn.active { background: rgba(66,117,255,.2); border-color: rgba(66,117,255,.5); }
+
+    /* KPI cards */
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; margin-bottom: 24px;
+    }
+    .kpi {
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 14px;
+      padding: 18px 16px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi__value { font-size: 28px; font-weight: 800; line-height: 1.1; }
+    .kpi__value--gold { color: #FFD700; }
+    .kpi__value--green { color: #4ade80; }
+    .kpi__value--red { color: #f87171; }
+    .kpi__value--blue { color: #60a5fa; }
+    .kpi__label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .5; font-weight: 600; }
+
+    /* Sections */
+    .section-title {
+      font-size: 16px; font-weight: 700; margin: 28px 0 12px; display: flex; align-items: center; gap: 8px;
+    }
+    .section-title span { opacity: .4; font-weight: 400; font-size: 13px; }
+
+    /* Tables */
+    .card {
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; overflow: hidden;
+      margin-bottom: 20px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead { background: rgba(255,255,255,.06); }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.06); }
+    th { font-size: 11px; text-transform: uppercase; opacity: .5; font-weight: 600; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,.03); }
+
+    .text-right { text-align: right; }
+    .text-center { text-align: center; }
+
+    .status {
+      display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
+    }
+    .status--confirmed { background: rgba(74,222,128,.15); color: #4ade80; }
+    .status--pending { background: rgba(251,191,36,.15); color: #fbbf24; }
+    .status--cancelled { background: rgba(248,113,113,.15); color: #f87171; }
+    .status--other { background: rgba(255,255,255,.08); color: rgba(255,255,255,.6); }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 800px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .loading { text-align: center; padding: 60px; opacity: .4; }
+    .empty-row { text-align: center; padding: 24px; opacity: .35; font-size: 13px; }
+
+    .funnel { display: flex; gap: 4px; align-items: flex-end; margin-bottom: 24px; }
+    .funnel__step {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px;
+    }
+    .funnel__bar {
+      width: 100%; border-radius: 8px 8px 0 0;
+      background: linear-gradient(to top, rgba(66,117,255,.3), rgba(66,117,255,.7));
+      min-height: 8px; transition: height .5s ease;
+    }
+    .funnel__num { font-size: 20px; font-weight: 800; }
+    .funnel__label { font-size: 10px; text-transform: uppercase; opacity: .5; font-weight: 600; text-align: center; }
+    .funnel__pct { font-size: 11px; opacity: .5; }
+
+    /* Hourly heatmap */
+    .heatmap { display: flex; gap: 3px; align-items: flex-end; margin-bottom: 24px; }
+    .heatmap__col {
+      flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+    }
+    .heatmap__bar {
+      width: 100%; border-radius: 4px; min-height: 4px;
+      transition: height .4s ease;
+    }
+    .heatmap__hour { font-size: 9px; opacity: .35; }
+    .heatmap__val { font-size: 9px; opacity: .5; }
+
+    /* Daily chart */
+    .daily-chart { position: relative; height: 160px; margin-bottom: 24px; }
+    .daily-chart canvas { width: 100% !important; height: 100% !important; }
+    .chart-wrap {
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08);
+      border-radius: 14px; padding: 16px; margin-bottom: 20px;
+    }
+    .chart-legend { display: flex; gap: 16px; margin-top: 8px; font-size: 11px; opacity: .6; }
+    .chart-legend__dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
+
+    /* Export button */
+    .btn-export {
+      padding: 6px 14px; border-radius: 8px; border: 1px solid rgba(74,222,128,.3);
+      background: rgba(74,222,128,.1); color: #4ade80; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: background .2s; margin-left: auto;
+    }
+    .btn-export:hover { background: rgba(74,222,128,.2); }
+
+    /* Category conversion bars */
+    .cat-bar-wrap { padding: 12px 16px; }
+    .cat-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .cat-row__name { width: 140px; font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .cat-row__bar { flex: 1; height: 22px; border-radius: 6px; background: rgba(255,255,255,.06); position: relative; overflow: hidden; }
+    .cat-row__fill { height: 100%; border-radius: 6px; transition: width .5s ease; }
+    .cat-row__val { width: 90px; font-size: 12px; text-align: right; opacity: .7; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <AdminNav active="estadisticas" />
+    <h1>📊 Estadísticas</h1>
+    <p class="sub">Métricas de ventas, productos y comportamiento de usuarios.</p>
+
+    <div class="toolbar">
+      <button class="period-btn" data-days="7">7 días</button>
+      <button class="period-btn active" data-days="30">30 días</button>
+      <button class="period-btn" data-days="90">90 días</button>
+      <button class="period-btn" data-days="365">1 año</button>
+      <button class="btn-export" id="exportBtn">📥 Exportar CSV</button>
+    </div>
+
+    <div id="content">
+      <div class="loading">Cargando estadísticas…</div>
+    </div>
+  </div>
+
+  <script is:inline>
+    let currentDays = 30;
+    let lastData = null;
+
+    document.querySelectorAll(".period-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".period-btn").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentDays = Number(btn.dataset.days);
+        loadStats();
+      });
+    });
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      if (!lastData) return;
+      exportCSV(lastData);
+    });
+
+    const fmt = (n) => {
+      if (n == null) return "$0";
+      return "$" + Number(n).toLocaleString("es-MX", { maximumFractionDigits: 0 });
+    };
+
+    const statusMap = {
+      pending: ["Pendiente", "pending"],
+      awaiting_payment: ["Esperando pago", "pending"],
+      confirmed: ["Confirmado", "confirmed"],
+      processing: ["En preparacion", "confirmed"],
+      shipped: ["Enviado", "confirmed"],
+      delivered: ["Entregado", "confirmed"],
+      cancelled: ["Cancelado", "cancelled"],
+      deleted: ["Eliminado", "cancelled"],
+    };
+
+    function statusBadge(s) {
+      const emo = {pending:"⏳",awaiting_payment:"🏦",confirmed:"✅",processing:"📦",shipped:"🚚",delivered:"🏠",cancelled:"❌",deleted:"🗑"};
+      const [label, cls] = statusMap[s] || [s, "other"];
+      return `<span class="status status--${cls}">${emo[s]||""} ${label}</span>`;
+    }
+
+    function timeAgo(dateStr) {
+      if (!dateStr) return "—";
+      const diff = Date.now() - new Date(dateStr).getTime();
+      const mins = Math.floor(diff / 60000);
+      if (mins < 60) return `${mins}m`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `${hrs}h`;
+      const days = Math.floor(hrs / 24);
+      return `${days}d`;
+    }
+
+    function tableHTML(headers, rows, emptyMsg) {
+      if (!rows.length) return `<div class="empty-row">${emptyMsg || "Sin datos"}</div>`;
+      return `<table>
+        <thead><tr>${headers.map(h => `<th class="${h.align || ""}">${h.label}</th>`).join("")}</tr></thead>
+        <tbody>${rows.join("")}</tbody>
+      </table>`;
+    }
+
+    // ── Hourly heatmap ──
+    function hourlyHTML(hourly) {
+      const max = Math.max(...hourly, 1);
+      const colors = [
+        "rgba(66,117,255,.15)", "rgba(66,117,255,.3)", "rgba(66,117,255,.45)",
+        "rgba(66,117,255,.6)", "rgba(66,117,255,.75)", "rgba(66,117,255,.9)",
+      ];
+      return `<div class="heatmap">${hourly.map((v, h) => {
+        const height = Math.max(4, (v / max) * 100);
+        const ci = Math.min(Math.floor((v / max) * colors.length), colors.length - 1);
+        const label = h.toString().padStart(2, "0") + ":00";
+        return `<div class="heatmap__col">
+          <div class="heatmap__val">${v}</div>
+          <div class="heatmap__bar" style="height:${height}px;background:${colors[ci]}"></div>
+          <div class="heatmap__hour">${h % 3 === 0 ? label : ""}</div>
+        </div>`;
+      }).join("")}</div>`;
+    }
+
+    // ── Daily trend (pure SVG) ──
+    function dailyChartHTML(daily) {
+      if (!daily.length) return '<div class="empty-row">Sin datos de tendencia</div>';
+      const W = 800, H = 140, PAD = 24;
+      const maxV = Math.max(...daily.map(d => d.views), 1);
+      const step = (W - PAD * 2) / Math.max(daily.length - 1, 1);
+
+      function polyline(arr, key, color) {
+        const pts = arr.map((d, i) => `${PAD + i * step},${H - PAD - ((d[key] || 0) / maxV) * (H - PAD * 2)}`).join(" ");
+        return `<polyline points="${pts}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+
+      const svg = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:160px">
+        ${polyline(daily, "views", "rgba(96,165,250,.8)")}
+        ${polyline(daily, "carts", "rgba(74,222,128,.8)")}
+        ${polyline(daily, "checkouts", "rgba(251,191,36,.8)")}
+      </svg>
+      <div class="chart-legend">
+        <span><span class="chart-legend__dot" style="background:rgba(96,165,250,.8)"></span>Visitas</span>
+        <span><span class="chart-legend__dot" style="background:rgba(74,222,128,.8)"></span>Agregar carrito</span>
+        <span><span class="chart-legend__dot" style="background:rgba(251,191,36,.8)"></span>Checkout</span>
+      </div>`;
+      return svg;
+    }
+
+    // ── Category conversion bars ──
+    function categoryHTML(cats) {
+      if (!cats.length) return '<div class="empty-row">Sin datos de categorías</div>';
+      const maxRev = Math.max(...cats.map(c => c.revenue), 1);
+      return `<div class="cat-bar-wrap">${cats.map(c => {
+        const pct = Math.max(2, (c.revenue / maxRev) * 100);
+        return `<div class="cat-row">
+          <div class="cat-row__name" title="${c.category}">${c.category}</div>
+          <div class="cat-row__bar">
+            <div class="cat-row__fill" style="width:${pct}%;background:linear-gradient(90deg,rgba(255,215,0,.5),rgba(255,215,0,.85))"></div>
+          </div>
+          <div class="cat-row__val">${c.orders} pedidos · ${fmt(c.revenue)}</div>
+        </div>`;
+      }).join("")}</div>`;
+    }
+
+    // ── CSV Export ──
+    function exportCSV(d) {
+      const lines = [];
+      const o = d.orders || {};
+      const a = d.analytics || {};
+
+      lines.push("RESUMEN");
+      lines.push("Metrica,Valor");
+      lines.push(`Ingresos,${o.revenue || 0}`);
+      lines.push(`Ingresos hoy,${o.revenueToday || 0}`);
+      lines.push(`Pedidos totales,${o.total || 0}`);
+      lines.push(`Pedidos hoy,${o.ordersToday || 0}`);
+      lines.push(`Confirmados,${o.confirmed || 0}`);
+      lines.push(`Pendientes,${o.pending || 0}`);
+      lines.push(`Cancelados,${o.cancelled || 0}`);
+      lines.push(`Ticket promedio,${o.avgTicket || 0}`);
+      lines.push(`Clientes unicos,${d.customers || 0}`);
+      lines.push(`Carritos abandonados,${(d.abandonedCarts || []).length}`);
+      lines.push(`Visitas totales,${a.totalPageViews || 0}`);
+      lines.push(`Vistas de producto,${a.totalProductViews || 0}`);
+      lines.push(`Agregar a carrito,${a.totalAddToCarts || 0}`);
+      lines.push(`Inicios de checkout,${a.totalCheckoutStarts || 0}`);
+      lines.push("");
+
+      lines.push("PRODUCTOS MAS VENDIDOS");
+      lines.push("Producto,Unidades,Ingreso");
+      (d.topBySales || []).forEach(p => lines.push(`"${(p.title||"").replace(/"/g,'""')}",${p.qty},${p.revenue}`));
+      lines.push("");
+
+      lines.push("PRODUCTOS MAS VISTOS");
+      lines.push("Producto,Vistas");
+      (a.topProductViews || []).forEach(p => lines.push(`"${(p.title||p.slug||"").replace(/"/g,'""')}",${p.count}`));
+      lines.push("");
+
+      lines.push("MAS AGREGADOS AL CARRITO");
+      lines.push("Producto,Veces");
+      (a.topAddToCarts || []).forEach(p => lines.push(`"${(p.title||p.slug||"").replace(/"/g,'""')}",${p.count}`));
+      lines.push("");
+
+      lines.push("CONVERSION POR CATEGORIA");
+      lines.push("Categoria,Pedidos,Ingreso");
+      (d.categoryStats || []).forEach(c => lines.push(`"${c.category}",${c.orders},${c.revenue}`));
+      lines.push("");
+
+      lines.push("PEDIDOS RECIENTES");
+      lines.push("Pedido,Cliente,Estado,Pago,Items,Total,Fecha");
+      (d.recentOrders || []).forEach(o => {
+        const [label] = statusMap[o.status] || [o.status];
+        lines.push(`${o.orderNumber},"${(o.customerName||"").replace(/"/g,'""')}",${label},${o.paymentMethod||""},${o.itemCount||0},${o.total||0},${o.createdAt||""}`);
+      });
+      lines.push("");
+
+      lines.push("CARRITOS ABANDONADOS");
+      lines.push("Pedido,Cliente,Email,Estado,Total,Fecha");
+      (d.abandonedCarts || []).forEach(o => {
+        const [label] = statusMap[o.status] || [o.status];
+        lines.push(`${o.orderNumber},"${(o.customerName||"").replace(/"/g,'""')}",${o.customerEmail||""},${label},${o.total||0},${o.createdAt||""}`);
+      });
+      lines.push("");
+
+      lines.push("TENDENCIA DIARIA");
+      lines.push("Dia,Visitas,Carritos,Checkouts");
+      (d.daily || []).forEach(r => lines.push(`${r.day},${r.views},${r.carts},${r.checkouts}`));
+      lines.push("");
+
+      lines.push("HORARIO PICO (visitas por hora)");
+      lines.push("Hora,Visitas");
+      (d.hourly || []).forEach((v, h) => lines.push(`${h}:00,${v}`));
+
+      const bom = "﻿";
+      const blob = new Blob([bom + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a2 = document.createElement("a");
+      a2.href = url;
+      a2.download = `estadisticas-${currentDays}d-${new Date().toISOString().slice(0,10)}.csv`;
+      a2.click();
+      URL.revokeObjectURL(url);
+    }
+
+    async function loadStats() {
+      const el = document.getElementById("content");
+      el.innerHTML = '<div class="loading">Cargando estadísticas…</div>';
+
+      try {
+        const res = await fetch(`/api/admin/stats?days=${currentDays}`);
+        const d = await res.json();
+        if (d.error) { el.innerHTML = `<p style="color:#f87171">${d.error}</p>`; return; }
+        lastData = d;
+
+        const o = d.orders || {};
+        const a = d.analytics || {};
+
+        // Funnel
+        const funnelSteps = [
+          { label: "Visitas", num: a.totalPageViews || 0 },
+          { label: "Vistas producto", num: a.totalProductViews || 0 },
+          { label: "Agregar carrito", num: a.totalAddToCarts || 0 },
+          { label: "Checkout", num: a.totalCheckoutStarts || 0 },
+          { label: "Pedidos", num: o.total || 0 },
+        ];
+        const maxFunnel = Math.max(...funnelSteps.map(s => s.num), 1);
+
+        const funnelHTML = `<div class="funnel">${funnelSteps.map((s, i) => {
+          const h = Math.max(8, (s.num / maxFunnel) * 160);
+          const pct = i > 0 && funnelSteps[i-1].num > 0
+            ? ((s.num / funnelSteps[i-1].num) * 100).toFixed(1) + "%"
+            : "";
+          return `<div class="funnel__step">
+            <div class="funnel__num">${s.num.toLocaleString("es-MX")}</div>
+            <div class="funnel__bar" style="height:${h}px"></div>
+            <div class="funnel__label">${s.label}</div>
+            ${pct ? `<div class="funnel__pct">${pct}</div>` : ""}
+          </div>`;
+        }).join("")}</div>`;
+
+        // KPIs
+        const convRate = a.totalProductViews > 0
+          ? ((o.total || 0) / a.totalProductViews * 100).toFixed(1) + "%"
+          : "—";
+        const cartRate = a.totalProductViews > 0
+          ? ((a.totalAddToCarts || 0) / a.totalProductViews * 100).toFixed(1) + "%"
+          : "—";
+
+        const kpis = `<div class="kpis">
+          <div class="kpi"><span class="kpi__value kpi__value--gold">${fmt(o.revenue || 0)}</span><span class="kpi__label">Ingresos (${currentDays}d)</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--gold">${fmt(o.revenueToday || 0)}</span><span class="kpi__label">Ingresos hoy</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--blue">${o.total || 0}</span><span class="kpi__label">Pedidos totales</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--blue">${o.ordersToday || 0}</span><span class="kpi__label">Pedidos hoy</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--green">${o.confirmed || 0}</span><span class="kpi__label">Confirmados</span></div>
+          <div class="kpi"><span class="kpi__value" style="color:#fbbf24">${o.pending || 0}</span><span class="kpi__label">Pendientes</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--red">${o.cancelled || 0}</span><span class="kpi__label">Cancelados</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--gold">${fmt(o.avgTicket || 0)}</span><span class="kpi__label">Ticket promedio</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--blue">${d.customers || 0}</span><span class="kpi__label">Clientes únicos</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--red">${(d.abandonedCarts || []).length}</span><span class="kpi__label">Carritos abandonados</span></div>
+          <div class="kpi"><span class="kpi__value kpi__value--green">${convRate}</span><span class="kpi__label">Tasa conversión</span></div>
+          <div class="kpi"><span class="kpi__value" style="color:#a78bfa">${cartRate}</span><span class="kpi__label">Tasa add-to-cart</span></div>
+        </div>`;
+
+        // Top products by revenue
+        const salesRows = (d.topBySales || []).map((p, i) =>
+          `<tr><td>${i+1}</td><td>${p.title || "—"}</td><td class="text-right">${p.qty}</td><td class="text-right">${fmt(p.revenue)}</td></tr>`
+        );
+        const salesTable = tableHTML(
+          [{label:"#"},{label:"Producto"},{label:"Unidades", align:"text-right"},{label:"Ingreso", align:"text-right"}],
+          salesRows, "Sin ventas aún"
+        );
+
+        // Top products by quantity
+        const qtyRows = (d.topByQty || []).map((p, i) =>
+          `<tr><td>${i+1}</td><td>${p.title || "—"}</td><td class="text-right">${p.qty}</td></tr>`
+        );
+        const qtyTable = tableHTML(
+          [{label:"#"},{label:"Producto"},{label:"Unidades vendidas", align:"text-right"}],
+          qtyRows, "Sin ventas aún"
+        );
+
+        // Top product views
+        const viewRows = (a.topProductViews || []).map((p, i) =>
+          `<tr><td>${i+1}</td><td>${p.title || p.slug || "—"}</td><td class="text-right">${p.count}</td></tr>`
+        );
+        const viewTable = tableHTML(
+          [{label:"#"},{label:"Producto"},{label:"Vistas", align:"text-right"}],
+          viewRows, "Sin datos de vistas aún — se acumulan con el tráfico"
+        );
+
+        // Top add to cart
+        const atcRows = (a.topAddToCarts || []).map((p, i) =>
+          `<tr><td>${i+1}</td><td>${p.title || p.slug || "—"}</td><td class="text-right">${p.count}</td></tr>`
+        );
+        const atcTable = tableHTML(
+          [{label:"#"},{label:"Producto"},{label:"Veces agregado", align:"text-right"}],
+          atcRows, "Sin datos de carrito aún"
+        );
+
+        // Top pages
+        const pageRows = (a.topPages || []).map((p, i) =>
+          `<tr><td>${i+1}</td><td>${p.title || p.slug || "—"}</td><td class="text-right">${p.count}</td></tr>`
+        );
+        const pageTable = tableHTML(
+          [{label:"#"},{label:"Página"},{label:"Visitas", align:"text-right"}],
+          pageRows, "Sin datos de páginas aún"
+        );
+
+        // Recent orders
+        const orderRows = (d.recentOrders || []).map(o =>
+          `<tr>
+            <td><strong>${o.orderNumber || "—"}</strong></td>
+            <td>${o.customerName || "—"}</td>
+            <td>${statusBadge(o.status)}</td>
+            <td>${o.paymentMethod || "—"}</td>
+            <td class="text-center">${o.itemCount ?? 0}</td>
+            <td class="text-right">${fmt(o.total)}</td>
+            <td style="opacity:.5">${timeAgo(o.createdAt)}</td>
+          </tr>`
+        );
+        const ordersTable = tableHTML(
+          [{label:"Pedido"},{label:"Cliente"},{label:"Estado"},{label:"Pago"},{label:"Items",align:"text-center"},{label:"Total",align:"text-right"},{label:"Hace"}],
+          orderRows, "Sin pedidos"
+        );
+
+        // Abandoned carts
+        const abandonRows = (d.abandonedCarts || []).map(o =>
+          `<tr>
+            <td><strong>${o.orderNumber || "—"}</strong></td>
+            <td>${o.customerName || "—"}</td>
+            <td>${o.customerEmail || "—"}</td>
+            <td>${statusBadge(o.status)}</td>
+            <td class="text-right">${fmt(o.total)}</td>
+            <td style="opacity:.5">${timeAgo(o.createdAt)}</td>
+          </tr>`
+        );
+        const abandonTable = tableHTML(
+          [{label:"Pedido"},{label:"Cliente"},{label:"Email"},{label:"Estado"},{label:"Total",align:"text-right"},{label:"Hace"}],
+          abandonRows, "Sin carritos abandonados"
+        );
+
+        // Peak hour
+        const hourly = d.hourly || Array(24).fill(0);
+        const peakHour = hourly.indexOf(Math.max(...hourly));
+
+        el.innerHTML = `
+          <h3 class="section-title">Embudo de conversión</h3>
+          ${funnelHTML}
+          ${kpis}
+
+          <div class="grid-2">
+            <div>
+              <h3 class="section-title">Tendencia diaria</h3>
+              <div class="chart-wrap">${dailyChartHTML(d.daily || [])}</div>
+            </div>
+            <div>
+              <h3 class="section-title">Horarios pico <span>Hora más activa: ${peakHour}:00</span></h3>
+              <div class="chart-wrap">${hourlyHTML(hourly)}</div>
+            </div>
+          </div>
+
+          <h3 class="section-title">Pedidos recientes <span>Últimos 10</span></h3>
+          <div class="card">${ordersTable}</div>
+
+          <h3 class="section-title">Conversión por categoría</h3>
+          <div class="card">${categoryHTML(d.categoryStats || [])}</div>
+
+          <div class="grid-2">
+            <div>
+              <h3 class="section-title">Productos más vendidos <span>Por ingreso</span></h3>
+              <div class="card">${salesTable}</div>
+            </div>
+            <div>
+              <h3 class="section-title">Más vendidos <span>Por unidades</span></h3>
+              <div class="card">${qtyTable}</div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div>
+              <h3 class="section-title">Productos más vistos</h3>
+              <div class="card">${viewTable}</div>
+            </div>
+            <div>
+              <h3 class="section-title">Más agregados al carrito</h3>
+              <div class="card">${atcTable}</div>
+            </div>
+          </div>
+
+          <h3 class="section-title">Páginas más visitadas</h3>
+          <div class="card">${pageTable}</div>
+
+          <h3 class="section-title">Carritos abandonados <span>Pedidos pendientes &gt; 2h</span></h3>
+          <div class="card">${abandonTable}</div>
+        `;
+      } catch (e) {
+        el.innerHTML = `<p style="color:#f87171">Error al cargar: ${e.message}</p>`;
+      }
+    }
+
+    loadStats();
+  </script>
+</body>
+</html>
