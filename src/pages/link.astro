@@ -102,7 +102,10 @@ const iconMap: Record<string, string> = {
     {socialItems.length > 0 && (
       <div class="bio__social" aria-label="Redes sociales">
         {socialItems.map((s) => (
-          <a href={s.url} aria-label={s.label} target="_blank" rel="noopener noreferrer" set:html={iconMap[s.key] ?? ""} />
+          <a href={s.url} aria-label={s.label} target="_blank" rel="noopener noreferrer">
+            <span set:html={iconMap[s.key] ?? ""} />
+            {s.label}
+          </a>
         ))}
       </div>
     )}
@@ -224,12 +227,16 @@ const iconMap: Record<string, string> = {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
+    gap: 6px;
+    height: 38px;
+    padding: 0 16px;
+    border-radius: 999px;
     background: rgba(255,255,255,.07);
     border: 1px solid rgba(255,255,255,.1);
     color: rgba(255,255,255,.8);
+    font-size: 12px;
+    font-weight: 600;
+    text-decoration: none;
     transition: background .15s, color .15s, border-color .15s;
   }
   .bio__social a:hover {
