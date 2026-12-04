@@ -66,6 +66,11 @@ export default defineConfig({
                   ])
               ),
 
+            // ── Link in Bio ──────────────────────────
+            S.listItem()
+              .title("🔗 Link in Bio")
+              .child(S.document().schemaType("linkBio").documentId("linkBio")),
+
             S.divider(),
 
             // ── Secciones guardadas ────────────────────

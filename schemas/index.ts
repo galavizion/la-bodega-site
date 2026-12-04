@@ -24,6 +24,7 @@ import { branch } from "./documents/branch";
 import { cashbackSettings } from "./documents/cashbackSettings";
 import { walletTransaction } from "./documents/walletTransaction";
 import { coupon } from "./documents/coupon";
+import { linkBio } from "./documents/linkBio";
 
 // Objects
 import { seo } from "./objects/seo";
@@ -72,6 +73,7 @@ export const schemaTypes = [
   cashbackSettings,
   walletTransaction,
   coupon,
+  linkBio,
   // Objects
   seo,
   navItem,

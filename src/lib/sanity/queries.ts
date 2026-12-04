@@ -617,6 +617,25 @@ export const BRANCHES_QUERY = groq`
 }
 `;
 
+export const LINK_BIO_QUERY = groq`
+*[_type == "linkBio"][0]{
+  name,
+  tagline,
+  "avatarUrl": avatar.asset->url,
+  links[]{
+    _key,
+    label,
+    url,
+    icon
+  },
+  phone,
+  email,
+  social{ instagram, facebook, tiktok, youtube, whatsapp, linkedin },
+  bgColor,
+  accentColor
+}
+`;
+
 export const SITE_SETTINGS_QUERY = groq`
 {
   // ── General ────────────────────────────────────────────

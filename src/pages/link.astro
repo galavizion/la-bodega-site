@@ -1,0 +1,249 @@
+---
+import { sanityFetch } from "../lib/sanity/client";
+import { LINK_BIO_QUERY, SITE_SETTINGS_QUERY } from "../lib/sanity/queries";
+
+export const prerender = false;
+
+const [bio, settings] = await Promise.all([
+  sanityFetch<any>({ query: LINK_BIO_QUERY }),
+  sanityFetch<any>({ query: SITE_SETTINGS_QUERY }),
+]);
+
+if (!bio) throw new Error("No existe un documento linkBio en Sanity.");
+
+const name = bio.name ?? settings?.siteName ?? "Mi negocio";
+const tagline = bio.tagline ?? "";
+const avatarUrl = bio.avatarUrl ?? settings?.logoUrl ?? "";
+const phone = bio.phone ?? settings?.organization?.phone ?? "";
+const email = bio.email ?? settings?.organization?.email ?? "";
+const accent = bio.accentColor ?? "#FFD700";
+const bg = bio.bgColor ?? "#0f0f0f";
+const links: any[] = bio.links ?? [];
+const social = bio.social ?? settings?.social ?? {};
+const logoUrl = settings?.logoUrl ?? "";
+const siteName = settings?.siteName ?? "";
+
+const socialItems = [
+  { key: "instagram", url: social.instagram, label: "Instagram" },
+  { key: "facebook", url: social.facebook, label: "Facebook" },
+  { key: "tiktok", url: social.tiktok, label: "TikTok" },
+  { key: "youtube", url: social.youtube, label: "YouTube" },
+  { key: "whatsapp", url: social.whatsapp, label: "WhatsApp" },
+  { key: "linkedin", url: social.linkedin, label: "LinkedIn" },
+].filter((s) => s.url);
+
+const iconMap: Record<string, string> = {
+  web: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>',
+  whatsapp: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>',
+  instagram: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="20" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="18" cy="6" r="1"/></svg>',
+  facebook: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>',
+  tiktok: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"/></svg>',
+  youtube: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22.54 6.42a2.78 2.78 0 0 0-1.95-1.96C18.88 4 12 4 12 4s-6.88 0-8.59.46A2.78 2.78 0 0 0 1.46 6.42 29 29 0 0 0 1 12a29 29 0 0 0 .46 5.58 2.78 2.78 0 0 0 1.95 1.96C5.12 20 12 20 12 20s6.88 0 8.59-.46a2.78 2.78 0 0 0 1.96-1.96A29 29 0 0 0 23 12a29 29 0 0 0-.46-5.58z"/><polygon points="9.75 15.02 15.5 12 9.75 8.98 9.75 15.02"/></svg>',
+  linkedin: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 8a6 6 0 0 1 6 6v7h-4v-7a2 2 0 0 0-4 0v7h-4V9h4v2"/><rect x="2" y="9" width="4" height="12"/><circle cx="4" cy="4" r="2"/></svg>',
+  phone: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1.24h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.82a16 16 0 0 0 6.12 6.12l.95-.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>',
+  email: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>',
+  shop: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" x2="21" y1="6" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>',
+  location: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>',
+};
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{name}</title>
+  <meta name="description" content={tagline || `${name} — enlaces y contacto`} />
+  <meta name="robots" content="index,follow" />
+  <meta property="og:title" content={name} />
+  <meta property="og:description" content={tagline || `${name} — enlaces y contacto`} />
+  {avatarUrl && <meta property="og:image" content={avatarUrl} />}
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet" />
+</head>
+<body style={`--accent: ${accent}; --bg: ${bg};`}>
+  <div class="bio">
+    {avatarUrl && (
+      <img src={avatarUrl} alt={name} class="bio__avatar" width="96" height="96" />
+    )}
+
+    <h1 class="bio__name">{name}</h1>
+
+    {tagline && <p class="bio__tagline">{tagline}</p>}
+
+    {phone && (
+      <a href={`tel:${phone}`} class="bio__contact">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1.24h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.82a16 16 0 0 0 6.12 6.12l.95-.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+        {phone}
+      </a>
+    )}
+
+    {email && (
+      <a href={`mailto:${email}`} class="bio__contact">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+        {email}
+      </a>
+    )}
+
+    {links.length > 0 && (
+      <nav class="bio__links" aria-label="Enlaces">
+        {links.map((link: any) => (
+          <a href={link.url} class="bio__link" target="_blank" rel="noopener noreferrer">
+            {link.icon && link.icon !== "none" && iconMap[link.icon] && (
+              <span class="bio__link-icon" set:html={iconMap[link.icon]} />
+            )}
+            {link.label}
+          </a>
+        ))}
+      </nav>
+    )}
+
+    {socialItems.length > 0 && (
+      <div class="bio__social" aria-label="Redes sociales">
+        {socialItems.map((s) => (
+          <a href={s.url} aria-label={s.label} target="_blank" rel="noopener noreferrer" set:html={iconMap[s.key] ?? ""} />
+        ))}
+      </div>
+    )}
+
+    {logoUrl && (
+      <a href="/" class="bio__footer">
+        <img src={logoUrl} alt={siteName} height="28" width="28" loading="lazy" />
+      </a>
+    )}
+  </div>
+</body>
+</html>
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: var(--bg, #0f0f0f);
+    color: #fff;
+    min-height: 100dvh;
+    display: flex;
+    justify-content: center;
+    padding: 40px 16px 60px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .bio {
+    width: 100%;
+    max-width: 420px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .bio__avatar {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    object-fit: cover;
+    border: 3px solid var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .bio__name {
+    font-size: 22px;
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.2;
+  }
+
+  .bio__tagline {
+    font-size: 14px;
+    color: rgba(255,255,255,.65);
+    text-align: center;
+    line-height: 1.5;
+    max-width: 340px;
+    margin-bottom: 6px;
+  }
+
+  .bio__contact {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: rgba(255,255,255,.7);
+    text-decoration: none;
+    transition: color .15s;
+  }
+  .bio__contact:hover { color: var(--accent); }
+
+  .bio__links {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    width: 100%;
+    margin-top: 14px;
+  }
+
+  .bio__link {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 14px 20px;
+    border-radius: 14px;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.1);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background .15s, border-color .15s, transform .1s;
+    text-align: center;
+  }
+  .bio__link:hover {
+    background: rgba(255,255,255,.12);
+    border-color: var(--accent);
+    transform: translateY(-1px);
+  }
+  .bio__link:active { transform: translateY(0); }
+
+  .bio__link-icon {
+    display: inline-flex;
+    flex-shrink: 0;
+  }
+
+  .bio__social {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .bio__social a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.1);
+    color: rgba(255,255,255,.8);
+    transition: background .15s, color .15s, border-color .15s;
+  }
+  .bio__social a:hover {
+    background: var(--accent);
+    color: #000;
+    border-color: var(--accent);
+  }
+
+  .bio__footer {
+    margin-top: 32px;
+    opacity: .4;
+    transition: opacity .2s;
+    text-decoration: none;
+  }
+  .bio__footer:hover { opacity: .7; }
+  .bio__footer img { display: block; object-fit: contain; }
+</style>
