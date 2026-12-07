@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@sanity/client";
+import { resolveMarkup } from "../../lib/pricing";
 
 export const prerender = false;
 
@@ -10,36 +11,58 @@ const sanity = createClient({
   useCdn: false,
 });
 
+type ShopSettings = { currency: string; usdRate: number; markupPercent: number; boxMarkupPercent: number };
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
 export const GET: APIRoute = async () => {
-  const items = await sanity.fetch<any[]>(`
-    *[_type == "catalogItem" && published != false] | order(title asc) {
-      _id,
-      title,
-      "slug": slug.current,
-      sku,
-      brand,
-      excerpt,
-      "category": category->title,
-      price,
-      comparePrice,
-      published,
-      featured,
-      familySlug,
-      tags,
-      "boxEnabled":      boxOption.enabled,
-      "boxUnitsPerBox":  boxOption.unitsPerBox,
-      "boxLabel":        boxOption.boxLabel,
-      length,
-      width,
-      height,
-      weight,
-      "boxLength": boxOption.length,
-      "boxWidth":  boxOption.width,
-      "boxHeight": boxOption.height,
-      "boxWeight": boxOption.weight,
-      variants[]{ sku, size, label, price, comparePrice, stock, length, width, height, weight }
-    }
-  `);
+  const [shopSettings, items] = await Promise.all([
+    sanity
+      .fetch<ShopSettings>(`
+        *[_type=="siteSettingsShop"][0]{
+          "currency": coalesce(currency, "USD"),
+          "usdRate": coalesce(usdRate, 17),
+          "markupPercent": coalesce(markupPercent, 26.5),
+          "boxMarkupPercent": coalesce(boxMarkupPercent, 0)
+        }
+      `)
+      .catch(() => ({ currency: "USD", usdRate: 17, markupPercent: 26.5, boxMarkupPercent: 0 })),
+    sanity.fetch<any[]>(`
+      *[_type == "catalogItem" && published != false] | order(title asc) {
+        _id,
+        title,
+        "slug": slug.current,
+        sku,
+        brand,
+        excerpt,
+        "category": category->title,
+        price,
+        comparePrice,
+        published,
+        featured,
+        familySlug,
+        tags,
+        disableMarkup,
+        "categoryPricing": category->{
+          markupPercent, boxMarkupPercent,
+          "parentMarkupPercent": parent->markupPercent,
+          "parentBoxMarkupPercent": parent->boxMarkupPercent
+        },
+        "boxEnabled":      boxOption.enabled,
+        "boxUnitsPerBox":  boxOption.unitsPerBox,
+        "boxLabel":        boxOption.boxLabel,
+        length,
+        width,
+        height,
+        weight,
+        "boxLength": boxOption.length,
+        "boxWidth":  boxOption.width,
+        "boxHeight": boxOption.height,
+        "boxWeight": boxOption.weight,
+        variants[]{ sku, size, label, price, comparePrice, stock, length, width, height, weight }
+      }
+    `),
+  ]);
 
   const rows: string[][] = [];
 
@@ -55,6 +78,7 @@ export const GET: APIRoute = async () => {
   ]);
 
   for (const item of items) {
+    const { box } = resolveMarkup(item.categoryPricing, shopSettings, item);
     const base = [
       item.title ?? "",
       item.slug  ?? "",
@@ -72,9 +96,9 @@ export const GET: APIRoute = async () => {
       item.boxUnitsPerBox != null ? String(item.boxUnitsPerBox) : "",
       item.boxLabel ?? "",
       item.boxEnabled && item.boxUnitsPerBox && item.price != null
-        ? String(item.price * item.boxUnitsPerBox) : "",
+        ? String(round2(item.price * item.boxUnitsPerBox * (1 + box / 100))) : "",
       item.boxEnabled && item.boxUnitsPerBox && item.price != null
-        ? String(item.price) : "",
+        ? String(round2(item.price * (1 + box / 100))) : "",
       item.length != null ? String(item.length) : "",
       item.width  != null ? String(item.width)  : "",
       item.height != null ? String(item.height) : "",
