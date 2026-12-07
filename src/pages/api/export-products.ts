@@ -47,7 +47,7 @@ export const GET: APIRoute = async () => {
   rows.push([
     "title", "slug", "sku", "brand", "excerpt", "category",
     "price", "comparePrice", "published", "featured", "familySlug", "tags",
-    "boxEnabled", "boxUnitsPerBox", "boxLabel",
+    "boxEnabled", "boxUnitsPerBox", "boxLabel", "boxPrice", "boxUnitPrice",
     "length", "width", "height", "weight",
     "boxLength", "boxWidth", "boxHeight", "boxWeight",
     "variant_sku", "variant_size", "variant_label", "variant_price", "variant_comparePrice", "variant_stock",
@@ -71,6 +71,10 @@ export const GET: APIRoute = async () => {
       item.boxEnabled     != null ? String(item.boxEnabled)     : "",
       item.boxUnitsPerBox != null ? String(item.boxUnitsPerBox) : "",
       item.boxLabel ?? "",
+      item.boxEnabled && item.boxUnitsPerBox && item.price != null
+        ? String(item.price * item.boxUnitsPerBox) : "",
+      item.boxEnabled && item.boxUnitsPerBox && item.price != null
+        ? String(item.price) : "",
       item.length != null ? String(item.length) : "",
       item.width  != null ? String(item.width)  : "",
       item.height != null ? String(item.height) : "",
