@@ -1,6 +1,6 @@
 ---
 interface Props {
-  active: "estadisticas" | "importar" | "importar-medidas" | "productos" | "eliminar";
+  active: "estadisticas" | "importar" | "importar-medidas" | "export-especial" | "productos" | "eliminar";
 }
 const { active } = Astro.props;
 
@@ -11,6 +11,7 @@ const links = [
   { id: "estadisticas",      label: "📊 Estadísticas",       href: "/admin/estadisticas" },
   { id: "importar",          label: "📥 Importar productos", href: "/admin/importar" },
   { id: "importar-medidas",  label: "📏 Importar medidas",    href: "/admin/importar-medidas" },
+  { id: "export-especial",   label: "📤 Export especial",     href: "/admin/export-especial" },
   { id: "productos",         label: "🗂 Gestionar productos", href: "/admin/productos" },
   { id: "eliminar",          label: "🗑 Eliminar productos",  href: "/admin/eliminar" },
 ];

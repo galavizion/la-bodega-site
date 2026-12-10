@@ -1,0 +1,126 @@
+---
+import AdminNav from "../../components/AdminNav.astro";
+import { client } from "../../lib/sanity/client";
+import { getExportFields } from "../../lib/specialExport";
+
+export const prerender = false;
+
+// Protección: si ADMIN_KEY está definida, requiere ?key=VALOR en la URL
+const adminKey = import.meta.env.ADMIN_KEY;
+if (adminKey && Astro.url.searchParams.get("key") !== adminKey) {
+  return Astro.redirect("/");
+}
+const key = Astro.url.searchParams.get("key");
+
+const currency: string = await client
+  .fetch(`coalesce(*[_type=="siteSettingsShop"][0].currency, "USD")`)
+  .catch(() => "USD");
+
+const fields = getExportFields(currency);
+const groups = [...new Set(fields.map((f) => f.group))];
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Export especial</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+      min-height: 100vh;
+      padding: 40px 20px;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 8px; }
+    .sub { opacity: .6; margin: 0 0 32px; font-size: 14px; }
+
+    fieldset {
+      background: rgba(255,255,255,.05);
+      border: 1px solid rgba(255,255,255,.1);
+      border-radius: 16px;
+      padding: 20px 24px;
+      margin: 0 0 16px;
+    }
+    legend { font-size: 15px; font-weight: 700; padding: 0 6px; }
+    .options {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+      gap: 10px 16px;
+    }
+    label { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+    input[type="checkbox"] { width: 16px; height: 16px; accent-color: #4275ff; }
+
+    .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 24px; }
+    .btn {
+      padding: 12px 20px;
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.08);
+      color: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:disabled { opacity: .4; cursor: not-allowed; }
+    .btn-primary { background: #4275ff; border-color: #4275ff; color: #fff; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <AdminNav active="export-especial" />
+
+    <h1>Export especial</h1>
+    <p class="sub">
+      Elige los campos y descarga el Excel. El % de aumento de cada producto sale de su categoría;
+      si no tiene, de la categoría padre; y si tampoco, del global.
+    </p>
+
+    <form method="get" action="/api/export-special" id="form">
+      {key && <input type="hidden" name="key" value={key} />}
+
+      {groups.map((group) => (
+        <fieldset>
+          <legend>{group}</legend>
+          <div class="options">
+            {fields.filter((f) => f.group === group).map((f) => (
+              <label>
+                <input type="checkbox" name="fields" value={f.id} checked={f.default} />
+                {f.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ))}
+
+      <div class="actions">
+        <button type="submit" class="btn btn-primary" id="download">📤 Descargar Excel</button>
+        <button type="button" class="btn" id="all">Marcar todos</button>
+        <button type="button" class="btn" id="none">Quitar todos</button>
+        <button type="reset" class="btn">Restablecer</button>
+      </div>
+    </form>
+  </div>
+
+  <script>
+    const form = document.getElementById("form") as HTMLFormElement;
+    const download = document.getElementById("download") as HTMLButtonElement;
+    const boxes = [...form.querySelectorAll<HTMLInputElement>('input[name="fields"]')];
+
+    const refresh = () => { download.disabled = !boxes.some((b) => b.checked); };
+    const setAll = (checked: boolean) => { boxes.forEach((b) => (b.checked = checked)); refresh(); };
+
+    form.addEventListener("change", refresh);
+    // El reset se aplica después del evento, por eso el setTimeout
+    form.addEventListener("reset", () => setTimeout(refresh));
+    document.getElementById("all")!.addEventListener("click", () => setAll(true));
+    document.getElementById("none")!.addEventListener("click", () => setAll(false));
+    refresh();
+  </script>
+</body>
+</html>
