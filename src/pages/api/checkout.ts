@@ -1,7 +1,7 @@
 import type { APIRoute } from "astro";
 import { createClient } from "@sanity/client";
 import { Resend } from "resend";
-import { resolveMarkup } from "../../lib/pricing";
+import { PRICE_FIELDS, unitPriceMXN, type PricedProduct } from "../../lib/pricing";
 import { getSession } from "../../lib/auth";
 import { logNotification, alertTelegram } from "../../lib/notifications";
 
@@ -65,6 +65,11 @@ export const POST: APIRoute = async ({ request }) => {
   if (!Array.isArray(items) || items.length === 0) {
     return json({ error: "El carrito está vacío" }, 400);
   }
+  // Una cantidad negativa o fraccionaria bajaría el total del pedido.
+  const validQty = (q: unknown) => Number.isInteger(Number(q)) && Number(q) >= 1 && Number(q) <= 100000;
+  if (!items.every((it: any) => it && validQty(it.qty ?? 1))) {
+    return json({ error: "Hay una cantidad no válida en el carrito. Revisa las piezas de cada producto." }, 400);
+  }
 
   // ── Resolver referencias y precios por slug ─────────
   const baseSlugOf = (s: string) => s.replace(/--caja$/, "");
@@ -72,24 +77,13 @@ export const POST: APIRoute = async ({ request }) => {
     items.map((it: any) => baseSlugOf(String(it.slug || ""))).filter(Boolean)
   )];
 
-  type ProductRow = {
-    _id: string; slug: string; price?: number; variantPrice?: number; boxUnitsPerBox?: number;
-    catMarkup?: number | null; catBoxMarkup?: number | null;
-    parentMarkup?: number | null; parentBoxMarkup?: number | null;
-    disableMarkup?: boolean | null;
-  };
+  type ProductRow = PricedProduct & { _id: string; slug: string; title?: string; boxLabel?: string };
   const productMap: Record<string, ProductRow> = {};
   if (baseSlugs.length) {
     const found = await sanity.fetch<ProductRow[]>(
       `*[_type=="catalogItem" && slug.current in $slugs]{
-        _id, "slug": slug.current, price,
-        "variantPrice": variants[price != null][0].price,
-        "boxUnitsPerBox": boxOption.unitsPerBox,
-        "catMarkup": category->markupPercent,
-        "catBoxMarkup": category->boxMarkupPercent,
-        "parentMarkup": category->parent->markupPercent,
-        "parentBoxMarkup": category->parent->boxMarkupPercent,
-        disableMarkup
+        _id, "slug": slug.current, title, "boxLabel": boxOption.boxLabel,
+        ${PRICE_FIELDS}
       }`,
       { slugs: baseSlugs }
     ).catch(() => []);
@@ -145,20 +139,18 @@ export const POST: APIRoute = async ({ request }) => {
   // Si el producto existe pero no tiene precio numérico (solo priceLabel /
   // cotización), se cobra 0 — nunca el precio que mande el navegador.
   const serverUnitPrice = (slug: string): number | null => {
-    const base = baseSlugOf(slug);
-    const isBox = slug.endsWith("--caja");
-    const prod = productMap[base];
+    const prod = productMap[baseSlugOf(slug)];
     if (!prod) return null;
-    const basePrice = prod.price ?? prod.variantPrice;
-    if (basePrice == null) return 0;
-    const { unit, box } = resolveMarkup(
-      { markupPercent: prod.catMarkup, boxMarkupPercent: prod.catBoxMarkup, parentMarkupPercent: prod.parentMarkup, parentBoxMarkupPercent: prod.parentBoxMarkup },
-      { markupPercent: shopSettings.markupPercent, boxMarkupPercent: shopSettings.boxMarkupPercent },
-      { disableMarkup: prod.disableMarkup }
-    );
-    const raw = shopSettings.currency === "USD" ? basePrice * shopSettings.usdRate : basePrice;
-    if (isBox && prod.boxUnitsPerBox) return ceil(raw * prod.boxUnitsPerBox * (1 + box / 100));
-    return ceil(raw * (1 + unit / 100));
+    return unitPriceMXN(prod, shopSettings, slug.endsWith("--caja")) ?? 0;
+  };
+
+  // El nombre también sale de Sanity: si viniera del navegador, un pedido podría
+  // cobrar un producto barato y mostrar el nombre de uno caro.
+  const serverTitle = (slug: string): string => {
+    const prod = productMap[baseSlugOf(slug)];
+    const title = prod?.title ?? slug;
+    if (!slug.endsWith("--caja") || !prod?.boxUnitsPerBox) return title;
+    return `${title} — ${prod.boxLabel || `caja de ${prod.boxUnitsPerBox}`}`;
   };
 
   // ── Validar que cada item del carrito corresponda a un producto real ──
@@ -311,7 +303,7 @@ export const POST: APIRoute = async ({ request }) => {
         return {
           _key: crypto.randomUUID(),
           ...(ref ? { product: { _type: "reference", _ref: ref } } : {}),
-          variantLabel: String(it.title ?? ""),
+          variantLabel: serverTitle(String(it.slug || "")),
           quantity:  Number(it.qty ?? 1),
           unitPrice,
         };
@@ -366,7 +358,7 @@ export const POST: APIRoute = async ({ request }) => {
     const rows = items.map((it: any) => {
       const sub = (serverUnitPrice(String(it.slug || "")) ?? 0) * Number(it.qty ?? 1);
       return `<tr>
-        <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9">${it.title}</td>
+        <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9">${serverTitle(String(it.slug || ""))}</td>
         <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;text-align:center">${it.qty ?? 1}</td>
         <td style="padding:8px 12px;border-bottom:1px solid #f1f5f9;text-align:right">${fmt(sub)}</td>
       </tr>`;

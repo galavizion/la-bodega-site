@@ -9,6 +9,12 @@ const ALLOWED_EVENTS = new Set([
   "add_to_cart",
   "remove_from_cart",
   "begin_checkout",
+  // Asistente (los mensajes y las búsquedas los registra el servidor en /api/chat)
+  "chat_open",
+  "chat_quick",
+  "chat_teaser",
+  "chat_product",
+  "chat_whatsapp",
 ]);
 
 export const POST: APIRoute = async ({ request }) => {

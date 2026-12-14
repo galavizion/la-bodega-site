@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { pool } from "../../../lib/db";
 import { createClient } from "@sanity/client";
+import { CHAT_SQL } from "../../../lib/chatStats";
 
 export const prerender = false;
 
@@ -102,7 +103,7 @@ export const GET: APIRoute = async ({ request }) => {
              COUNT(*) FILTER (WHERE event = 'add_to_cart')::int AS carts,
              COUNT(*) FILTER (WHERE event = 'begin_checkout')::int AS checkouts
       FROM analytics_events
-      WHERE created_at >= $1
+      WHERE created_at >= $1 AND event NOT LIKE 'chat%'
       GROUP BY day ORDER BY day
     `, [since]),
 
@@ -113,6 +114,13 @@ export const GET: APIRoute = async ({ request }) => {
       }
     `, { since }),
   ]);
+
+  const [chatSummary, chatDuration, chatSearches, chatProducts, chatHours] = await Promise.all(
+    [CHAT_SQL.summary, CHAT_SQL.duration, CHAT_SQL.searches, CHAT_SQL.products, CHAT_SQL.hourly]
+      .map((sql) => safeQuery(pool, sql, [since]))
+  );
+  const chatHourly: number[] = Array(24).fill(0);
+  chatHours.forEach((r: any) => { chatHourly[r.hour] = r.count; });
 
   const productSales: Record<string, { title: string; slug: string; qty: number; revenue: number }> = {};
   (topProducts ?? []).forEach((item: any) => {
@@ -180,6 +188,13 @@ export const GET: APIRoute = async ({ request }) => {
     hourly,
     daily,
     categoryStats,
+    chat: {
+      ...(chatSummary[0] ?? {}),
+      durationSeconds: chatDuration[0]?.seconds ?? null,
+      searches: chatSearches,
+      products: chatProducts,
+      hourly: chatHourly,
+    },
   });
 };
 

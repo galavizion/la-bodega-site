@@ -1,5 +1,11 @@
 // public/scripts/analytics.js
 (() => {
+  // Con "No rastrear" o Global Privacy Control no se registra ninguna visita.
+  if (navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true) {
+    window.__bdiTrack = () => {};
+    return;
+  }
+
   const SID_KEY = "bdi_sid";
   const getSid = () => {
     try {

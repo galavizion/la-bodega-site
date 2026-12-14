@@ -3,24 +3,35 @@ interface Props {
   greeting?: string;
   botName?: string;
   avatarEmoji?: string;
+  whatsapp?: string;
 }
 const {
   greeting = "¡Hola! Soy Sparkly Fire, asistente de La Bodega del Instalador. ¿En qué puedo ayudarte?",
   botName = "Sparkly Fire",
   avatarEmoji = "🔥",
+  whatsapp = "",
 } = Astro.props;
+const waNumber = whatsapp.replace(/\D/g, "");
 ---
 
 <!-- Bubble -->
 <button id="chatBubble" class="chat-bubble" aria-label="Abrir chat">
-  <span class="chat-bubble__emoji">{avatarEmoji}</span>
+  <span class="bot-face" aria-hidden="true"><span class="bot-eyes"><span class="bot-eye"></span><span class="bot-eye"></span></span><span class="bot-mouth"></span></span>
+  <span class="chat-bubble__badge" aria-hidden="true">{avatarEmoji}</span>
   <span class="chat-bubble__close" style="display:none">✕</span>
 </button>
+
+<!-- Globito: aparece según la página, nunca abre el chat solo -->
+<div id="chatTeaser" class="chat-teaser" role="status" hidden>
+  <button type="button" class="chat-teaser__text" id="chatTeaserText"></button>
+  <button type="button" class="chat-teaser__x" id="chatTeaserClose" aria-label="Cerrar aviso">✕</button>
+  <button type="button" class="chat-teaser__mute" id="chatTeaserMute">No mostrar más avisos</button>
+</div>
 
 <!-- Panel -->
 <div id="chatPanel" class="chat-panel" style="display:none" role="dialog" aria-label="Chat asistente">
   <div class="chat-header">
-    <span class="chat-header__avatar">{avatarEmoji}</span>
+    <span class="chat-header__avatar"><span class="bot-face" aria-hidden="true"><span class="bot-eyes"><span class="bot-eye"></span><span class="bot-eye"></span></span><span class="bot-mouth"></span></span></span>
     <div>
       <div class="chat-header__name">{botName}</div>
       <div class="chat-header__status">En línea</div>
@@ -34,7 +45,18 @@ const {
     </div>
   </div>
 
+  <div class="chat-chips" id="chatChips">
+    <button type="button" class="chat-chip" data-chip="buscar">Buscar un producto</button>
+    <button type="button" class="chat-chip" data-chip="cotizar">Cotizar</button>
+    <button type="button" class="chat-chip" data-chip="persona">Hablar con alguien</button>
+  </div>
+
+  <p class="chat-privacy">Uso las páginas que ves para ayudarte. No compartas datos personales. <a href="/privacidad/" target="_blank">Privacidad</a></p>
+
   <div class="chat-input-wrap">
+    <button type="button" id="chatMic" class="chat-mic" aria-label="Dictar pregunta" title="Dictar pregunta" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5"/></svg>
+    </button>
     <input
       id="chatInput"
       class="chat-input"
@@ -51,7 +73,7 @@ const {
   </div>
 </div>
 
-<script is:inline define:vars={{ greeting, botName, avatarEmoji }}>
+<script is:inline define:vars={{ waNumber }}>
 (function () {
   const bubble   = document.getElementById("chatBubble");
   const panel    = document.getElementById("chatPanel");
@@ -63,25 +85,219 @@ const {
   // Historial de mensajes para la API
   const history = [];
 
+  // ── Cara: gestos y ojos que siguen el cursor ───────────
+  const faces = [bubble, panel.querySelector(".chat-header__avatar")];
+  let moodTimer = null;
+  function mood(name, ms) {
+    clearTimeout(moodTimer);
+    faces.forEach(el => el.classList.remove("bot--wow", "bot--happy", "bot--wink"));
+    if (!name) return;
+    faces.forEach(el => el.classList.add("bot--" + name));
+    moodTimer = setTimeout(() => mood(null), ms || 1500);
+  }
+  function look(el, dx, dy) {
+    el.style.setProperty("--ex", dx.toFixed(1) + "px");
+    el.style.setProperty("--ey", dy.toFixed(1) + "px");
+  }
+  if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    let lastMove = 0;
+    let frame = 0;
+    document.addEventListener("pointermove", (e) => {
+      lastMove = Date.now();
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        faces.forEach(el => {
+          const r = el.getBoundingClientRect();
+          if (!r.width) return;
+          const vx = e.clientX - (r.left + r.width / 2);
+          const vy = e.clientY - (r.top + r.height / 2);
+          const d  = Math.hypot(vx, vy) || 1;
+          const k  = Math.min(d / 160, 1) * (el === bubble ? 3.5 : 2);
+          look(el, (vx / d) * k, (vy / d) * k);
+        });
+      });
+    }, { passive: true });
+    // Sin movimiento (o en el celular) mira a los lados y a veces guiña.
+    setInterval(() => {
+      if (document.hidden || Date.now() - lastMove < 4000) return;
+      const dx = (Math.random() - 0.5) * 7, dy = (Math.random() - 0.5) * 4;
+      faces.forEach(el => look(el, dx, dy));
+      if (Math.random() < 0.15) mood("wink", 700);
+    }, 2600);
+  }
+  bubble.addEventListener("pointerenter", () => mood("wow", 1200));
+
   function togglePanel(open) {
     panel.style.display = open ? "flex" : "none";
-    bubble.querySelector(".chat-bubble__emoji").style.display = open ? "none" : "inline";
+    bubble.querySelector(".bot-face").style.display = open ? "none" : "flex";
+    bubble.querySelector(".chat-bubble__badge").style.display = open ? "none" : "block";
     bubble.querySelector(".chat-bubble__close").style.display = open ? "inline" : "none";
-    if (open) input.focus();
+    bubble.setAttribute("aria-label", open ? "Cerrar chat" : "Abrir chat");
+    if (!open) stopSpeaking();
+    if (open) {
+      input.focus();
+      mood("happy", 1400);
+      hideTeaser();
+      if (!openTracked) { openTracked = true; track("chat_open"); }
+      store(sessionStorage, "bdi_chat_opened", "1"); // quien ya abrió el chat no necesita avisos
+    }
   }
 
-  bubble.addEventListener("click", () => togglePanel(panel.style.display === "none"));
+  bubble.addEventListener("click", () => {
+    if (panel.style.display !== "none") togglePanel(false);
+    else continueTeaser();
+  });
   closeBtn.addEventListener("click", () => togglePanel(false));
+
+  // ── Voz: escuchar respuestas y dictar preguntas (es-MX) ──
+  const synth = window.speechSynthesis;
+  let speakingBtn = null;
+
+  function stopSpeaking() {
+    synth?.cancel();
+    speakingBtn?.classList.remove("is-speaking");
+    speakingBtn = null;
+  }
+
+  function bestVoice() {
+    const score = (v) =>
+      (/^es[-_]mx/i.test(v.lang) ? 100 : /^es[-_](us|419|co|ar|cl|pe)/i.test(v.lang) ? 60 : /^es[-_]es/i.test(v.lang) ? -20 : 0)
+      + (/natural|online|neural/i.test(v.name) ? 30 : 0);
+    return synth.getVoices().filter((v) => /^es/i.test(v.lang)).sort((a, b) => score(b) - score(a))[0];
+  }
+
+  function speak(text, btn) {
+    if (!synth) return;
+    stopSpeaking();
+    const clean = String(text)
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/https?:\/\/wa\.me\/\d+/g, "WhatsApp")
+      .replace(/\*\*/g, "");
+    const utterance = new SpeechSynthesisUtterance(clean);
+    const voice = bestVoice();
+    if (voice) utterance.voice = voice;
+    utterance.lang = voice?.lang || "es-MX";
+    utterance.onend = utterance.onerror = () => { if (speakingBtn === btn) stopSpeaking(); };
+    speakingBtn = btn;
+    btn?.classList.add("is-speaking");
+    synth.speak(utterance);
+  }
+
+  function addSpeakButton(el, text) {
+    if (!synth) return null;
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "chat-speak";
+    btn.textContent = "🔊";
+    btn.setAttribute("aria-label", "Escuchar respuesta");
+    btn.title = "Escuchar respuesta";
+    btn.addEventListener("click", () => speakingBtn === btn ? stopSpeaking() : speak(text, btn));
+    el.appendChild(btn);
+    return btn;
+  }
+
+  const greetingEl = msgs.querySelector(".chat-msg__bubble");
+  addSpeakButton(greetingEl, greetingEl.textContent.trim());
+
+  const micBtn = document.getElementById("chatMic");
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (Recognition) {
+    const recognition = new Recognition();
+    recognition.lang = "es-MX";
+    recognition.interimResults = false;
+    let listening = false;
+    const done = () => { listening = false; micBtn.classList.remove("is-listening"); };
+
+    recognition.onresult = (e) => {
+      input.value = e.results[0][0].transcript.slice(0, 500);
+      sendMessage(true);
+    };
+    recognition.onend = done;
+    recognition.onerror = (e) => {
+      done();
+      if (e.error === "not-allowed") appendMsg("bot", "No tengo permiso para usar el micrófono. Puedes activarlo en tu navegador o escribirme.");
+    };
+
+    micBtn.hidden = false;
+    micBtn.addEventListener("click", () => {
+      if (listening) return recognition.stop();
+      if (sendBtn.disabled) return;
+      stopSpeaking(); // para que no se escuche a sí mismo
+      listening = true;
+      micBtn.classList.add("is-listening");
+      recognition.start();
+    });
+  }
+
+  // ── Estadísticas ───────────────────────────────────────
+  // analytics.js no registra nada si el visitante pidió no ser rastreado.
+  const track = (event, data) => window.__bdiTrack?.(event, data);
+  let openTracked = false;
+  msgs.addEventListener("click", (e) => {
+    const link = e.target.closest("a");
+    if (!link) return;
+    if (link.hostname === "wa.me") return track("chat_whatsapp");
+    const slug = link.pathname.match(/^\/catalogo\/([^/]+)\/?$/)?.[1];
+    if (slug) {
+      const title = link.textContent.trim();
+      // Si el enlace dice "Ver producto", en el tablero es más útil el identificador.
+      track("chat_product", { slug, title: title.length > 20 ? title : slug });
+    }
+  });
+
+  // ── Contexto de la visita ──────────────────────────────
+  // Solo identificadores de lo visto, en esta pestaña. Con "No rastrear" no se guarda ni se envía.
+  const optedOut = navigator.doNotTrack === "1" || window.doNotTrack === "1" || navigator.globalPrivacyControl === true;
+
+  function currentPage() {
+    const path = decodeURIComponent(location.pathname).replace(/\/+$/, "");
+    const group = path.match(/^\/catalogo\/(categoria|familia)\/([^/]+)$/);
+    if (group) return { t: group[1], s: group[2] };
+    const item = path.match(/^\/catalogo\/([^/]+)$/);
+    return item && item[1] !== "nuevos" ? { t: "producto", s: item[1] } : null;
+  }
+
+  function savedVisit() {
+    try {
+      const v = JSON.parse(read(sessionStorage, "bdi_visit") || "{}");
+      return { products: v.products || [], pages: v.pages || [] };
+    } catch { return { products: [], pages: [] }; }
+  }
+
+  if (!optedOut) {
+    const here = currentPage();
+    if (here) {
+      const v = savedVisit();
+      if (here.t === "producto") v.products = [here.s, ...v.products.filter((s) => s !== here.s)].slice(0, 5);
+      else v.pages = [here, ...v.pages.filter((p) => p.s !== here.s)].slice(0, 3);
+      store(sessionStorage, "bdi_visit", JSON.stringify(v));
+    }
+  }
+
+  function visitContext() {
+    if (optedOut) return undefined;
+    const cart = (window.Cart?.getCart() || []).map((i) => String(i.slug || "").replace(/--caja$/, "")).slice(0, 10);
+    return { ...savedVisit(), current: currentPage(), cart };
+  }
 
   function appendMsg(role, text) {
     const div = document.createElement("div");
     div.className = `chat-msg chat-msg--${role === "user" ? "user" : "bot"}`;
     const bubble = document.createElement("div");
     bubble.className = "chat-msg__bubble";
-    bubble.innerHTML = text.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-                           .replace(/\n/g, "<br>");
+    // Se escapa antes de dar formato: ni el visitante ni el modelo pueden meter HTML.
+    const safe = String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    // Enlaces: solo a WhatsApp o a páginas de este sitio.
+    const linked = safe.replace(
+      /\[([^\]\n]+)\]\(((?:https:\/\/wa\.me\/\d+|\/(?!\/))[^\s)"']*)\)|(https:\/\/wa\.me\/\d+)/g,
+      (m, label, url, bare) => `<a href="${url || bare}" target="_blank" rel="noopener">${label || "Abrir WhatsApp"}</a>`
+    );
+    bubble.innerHTML = linked.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+                             .replace(/\n/g, "<br>");
     div.appendChild(bubble);
     msgs.appendChild(div);
+    if (role !== "user") bubble.speakBtn = addSpeakButton(bubble, text);
     msgs.scrollTop = msgs.scrollHeight;
     return bubble;
   }
@@ -95,55 +311,171 @@ const {
     return div;
   }
 
-  async function sendMessage() {
+  // ── Respuestas rápidas (se contestan aquí, sin gastar en el modelo) ──
+  const chips = document.getElementById("chatChips");
+  const QUICK = {
+    buscar: {
+      ask: "Quiero buscar un producto",
+      answer: "Claro. Dime qué pieza buscas, y la medida si la tienes. Por ejemplo: válvula mariposa de 4 pulgadas.",
+    },
+    cotizar: {
+      ask: "Quiero cotizar",
+      answer: "Va. Dime qué productos necesitas y cuántas piezas de cada uno.",
+    },
+    persona: {
+      ask: "Quiero hablar con alguien",
+      answer: waNumber
+        ? "Con gusto. Escríbenos por WhatsApp y te atiende una persona: https://wa.me/" + waNumber
+        : "Con gusto. Encuentras nuestros teléfonos al final de esta página.",
+    },
+  };
+  chips.addEventListener("click", (e) => {
+    const chip = e.target.closest("[data-chip]");
+    if (!chip || sendBtn.disabled) return;
+    const { ask, answer } = QUICK[chip.dataset.chip];
+    track("chat_quick", { title: chip.dataset.chip });
+    chips.hidden = true;
+    appendMsg("user", ask);
+    appendMsg("bot", answer);
+    history.push({ role: "user", content: ask }, { role: "assistant", content: answer });
+    mood("happy", 1500);
+    input.focus();
+  });
+
+  // ── Globitos según la página ───────────────────────────
+  // Máximo 1 por página y 3 por visita, con 45 s entre uno y otro.
+  // Cada globito trae cómo sigue la plática cuando le dan clic.
+  const LINES = {
+    inicio: [
+      ["¿Buscas alguna pieza? Dime cuál y la encuentro.", "Va. ¿Qué pieza buscas? Si tienes la medida, mejor."],
+      ["Hola. Conozco el mostrador mejor que mi propia cara.", "Pruébame: dime qué pieza buscas y la medida."],
+    ],
+    categoria: [
+      ["Hay bastante de dónde escoger. ¿Te ayudo a encontrar la medida?", "Claro. ¿Qué pieza y qué medida buscas?"],
+      ["Si me dices qué medida buscas, te ahorro el paseo por el pasillo.", "Trato hecho. ¿Qué medida necesitas y de qué pieza?"],
+    ],
+    producto: [
+      ["¿Dudas con esta pieza? Pregúntame, y lo que no sepa lo vemos por WhatsApp.", "¿Qué duda tienes sobre ella?"],
+      ["¿Necesitas varias? Te ayudo con la cotización.", "¿Cuántas piezas necesitas? Con eso te paso por WhatsApp para cotizar."],
+    ],
+    carrito: [
+      ["¿Te falta alguna conexión? Te ayudo a buscarla antes de cerrar.", "¿Qué conexión buscas y en qué medida?"],
+      ["Buen carrito. Si quieres que alguien lo revise contigo, aquí estoy.", waNumber
+        ? "Con gusto. Mándanos tu lista por WhatsApp y la revisa una persona: https://wa.me/" + waNumber
+        : "Con gusto. ¿Qué quieres revisar?"],
+    ],
+  };
+  let followUp = null; // tema del globito que está a la vista
+
+  // Abre el chat siguiendo el tema del globito en lugar del saludo de siempre.
+  function continueTeaser() {
+    const text = followUp;
+    togglePanel(true);
+    if (!text) return;
+    track("chat_teaser", { title: page });
+    if (!history.length) msgs.innerHTML = "";
+    appendMsg("bot", text);
+    history.push({ role: "assistant", content: text });
+    chips.hidden = true;
+  }
+
+  const teaser     = document.getElementById("chatTeaser");
+  const teaserText = document.getElementById("chatTeaserText");
+  let teaserTimer = null;
+
+  // El navegador puede bloquear el almacenamiento; sin él, el chat sigue funcionando.
+  function read(area, key) { try { return area.getItem(key); } catch { return null; } }
+  function store(area, key, value) { try { area.setItem(key, value); } catch {} }
+
+  function pageType() {
+    const path = location.pathname.replace(/\/+$/, "") || "/";
+    if (path === "/") return "inicio";
+    if (path === "/carrito") return "carrito";
+    if (/^\/catalogo(\/(categoria|familia|marca)\/[^/]+|\/nuevos)?$/.test(path)) return "categoria";
+    if (/^\/catalogo\/[^/]+$/.test(path)) return "producto";
+    return null;
+  }
+
+  function hideTeaser() {
+    clearTimeout(teaserTimer);
+    teaser.hidden = true;
+    followUp = null;
+  }
+
+  function canShowTeaser() {
+    return read(localStorage, "bdi_chat_muted") !== "1"
+      && read(sessionStorage, "bdi_chat_opened") !== "1"
+      && Number(read(sessionStorage, "bdi_teaser_count") || 0) < 3
+      && Date.now() - Number(read(sessionStorage, "bdi_teaser_at") || 0) >= 45000
+      && panel.style.display === "none";
+  }
+
+  const page = pageType();
+  if (page) {
+    teaserTimer = setTimeout(() => {
+      if (document.hidden || !canShowTeaser()) return;
+      if (page === "carrito" && !window.Cart?.getCount()) return;
+      const count = Number(read(sessionStorage, "bdi_teaser_count") || 0);
+      const [line, next] = LINES[page][count % LINES[page].length];
+      // Con el nombre en el mensaje, el asistente sabe de qué producto o categoría se habla.
+      const name = (page === "producto" || page === "categoria") && document.querySelector("h1")?.textContent.trim();
+      teaserText.textContent = line;
+      followUp = name ? "Sobre **" + name + "**: " + next : next;
+      teaser.hidden = false;
+      store(sessionStorage, "bdi_teaser_count", String(count + 1));
+      store(sessionStorage, "bdi_teaser_at", String(Date.now()));
+      mood("wink", 1400);
+      teaserTimer = setTimeout(hideTeaser, 9000);
+    }, 5000);
+  }
+
+  teaserText.addEventListener("click", continueTeaser);
+  document.getElementById("chatTeaserClose").addEventListener("click", hideTeaser);
+  document.getElementById("chatTeaserMute").addEventListener("click", () => {
+    store(localStorage, "bdi_chat_muted", "1");
+    hideTeaser();
+  });
+
+  async function sendMessage(byVoice) {
+    if (sendBtn.disabled) return;
     const text = input.value.trim();
     if (!text) return;
     input.value = "";
     sendBtn.disabled = true;
     input.disabled = true;
 
+    stopSpeaking();
+    chips.hidden = true;
     appendMsg("user", text);
     history.push({ role: "user", content: text });
 
     const typing = showTyping();
+    mood("wow", 900);
 
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: history }),
+        body: JSON.stringify({
+          messages: history,
+          visit: visitContext(),
+          voice: byVoice === true,
+          sid: optedOut ? undefined : read(sessionStorage, "bdi_sid"),
+        }),
       });
 
       typing.remove();
 
-      if (!res.ok) throw new Error("Error del servidor");
+      // 429 (demasiados mensajes) trae un texto para el visitante.
+      if (!res.ok && res.status !== 429) throw new Error("Error del servidor");
 
       const data = await res.json();
       const reply = data.content || "Lo siento, no pude responder.";
 
-      appendMsg("bot", reply);
+      const shown = appendMsg("bot", reply);
+      mood("happy", 1500);
+      if (byVoice === true) speak(reply, shown.speakBtn); // preguntó hablando: se le contesta igual
       history.push({ role: "assistant", content: reply });
-
-      // Ejecutar acciones de carrito si las hay
-      if (data.cartActions && data.cartActions.length > 0) {
-        data.cartActions.forEach(item => {
-          window.Cart?.addItem({
-            id:    item.id,
-            title: item.title,
-            slug:  item.slug,
-            price: item.price,
-            qty:   item.qty ?? 1,
-            image: item.image ?? "",
-            url:   `/catalogo/${item.slug}/`,
-          });
-        });
-        // Notificación visual
-        const notif = document.createElement("div");
-        notif.className = "chat-msg chat-msg--bot";
-        notif.innerHTML = `<div class="chat-msg__bubble chat-cart-notif">🛒 ${data.cartActions.length} producto(s) agregado(s) al carrito. <a href="/carrito/">Ver carrito →</a></div>`;
-        msgs.appendChild(notif);
-        msgs.scrollTop = msgs.scrollHeight;
-      }
     } catch (err) {
       typing.remove();
       appendMsg("bot", "Ocurrió un error. Por favor intenta de nuevo.");
@@ -154,7 +486,7 @@ const {
     input.focus();
   }
 
-  sendBtn.addEventListener("click", sendMessage);
+  sendBtn.addEventListener("click", () => sendMessage());
   input.addEventListener("keydown", (e) => {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
   });
@@ -166,32 +498,92 @@ const {
     position: fixed;
     bottom: 24px;
     right: 24px;
-    width: 54px;
-    height: 54px;
-    border-radius: 50%;
+    width: 66px;
+    height: 60px;
+    border-radius: 22px;
     background: #111827;
     color: #fff;
-    border: none;
+    border: 3px solid #fff;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
-    font-size: 22px;
-    box-shadow: 0 4px 20px rgba(0,0,0,.25);
+    box-shadow: 0 6px 24px rgba(0,0,0,.3);
     z-index: 10000;
     transition: transform .2s, box-shadow .2s;
+    animation: bot-float 4.5s ease-in-out infinite;
   }
-  .chat-bubble:hover { transform: scale(1.08); box-shadow: 0 6px 28px rgba(0,0,0,.3); }
-  .chat-bubble__close { font-size: 16px; font-weight: 700; }
+  .chat-bubble:hover { transform: scale(1.06); box-shadow: 0 8px 30px rgba(0,0,0,.36); }
+  .chat-bubble__close { font-size: 18px; font-weight: 700; }
+  .chat-bubble__badge { position: absolute; top: -9px; right: -7px; font-size: 18px; line-height: 1; }
+  @keyframes bot-float { 0%, 100% { translate: 0 0; } 50% { translate: 0 -5px; } }
+
+  /* Cara: se usa en el botón y en la cabecera */
+  .bot-face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; pointer-events: none; }
+  .bot-eyes { display: flex; gap: 12px; }
+  .bot-eye {
+    width: 10px; height: 14px;
+    border-radius: 50%;
+    background: #FFD700;
+    box-shadow: 0 0 9px rgba(255,215,0,.7);
+    transform: translate(var(--ex, 0px), var(--ey, 0px));
+    transition: transform .12s ease-out, height .15s, width .15s;
+    animation: bot-blink 5.5s infinite;
+  }
+  @keyframes bot-blink { 0%, 93%, 100% { scale: 1 1; } 96% { scale: 1 .08; } }
+  .bot-mouth {
+    box-sizing: border-box;
+    width: 16px; height: 8px;
+    border-bottom: 3px solid #FFD700;
+    border-radius: 0 0 16px 16px;
+    transition: all .15s;
+  }
+  .bot--wow .bot-eye     { width: 12px; height: 17px; }
+  .bot--wow .bot-mouth   { width: 9px; height: 9px; border: 3px solid #FFD700; border-radius: 50%; }
+  .bot--happy .bot-eye   { height: 7px; border-radius: 12px 12px 0 0; animation: none; }
+  .bot--happy .bot-mouth { width: 22px; height: 11px; }
+  .bot--wink .bot-eye:last-child { animation: none; scale: 1 .1; }
+  .bot--wink .bot-mouth  { width: 20px; height: 10px; transform: rotate(-8deg); }
+
+  .chat-teaser {
+    position: fixed;
+    right: 24px;
+    bottom: 100px;
+    width: 250px;
+    max-width: calc(100vw - 32px);
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 16px 16px 4px 16px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.18);
+    padding: 12px 14px 8px;
+    z-index: 9998;
+    animation: teaser-in .25s ease-out;
+  }
+  .chat-teaser[hidden] { display: none; }
+  @keyframes teaser-in { from { opacity: 0; transform: translateY(8px) scale(.96); } }
+  .chat-teaser button { background: none; border: none; cursor: pointer; font-family: inherit; padding: 0; }
+  .chat-teaser__text { display: block; text-align: left; font-size: 13px; line-height: 1.45; font-weight: 600; color: #111827; padding-right: 16px !important; }
+  .chat-teaser__x { position: absolute; top: 8px; right: 10px; font-size: 13px; color: #6b7280; }
+  .chat-teaser__mute { margin-top: 6px; font-size: 11px; color: #6b7280; text-decoration: underline; }
+
+  .chat-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px; background: #f9fafb; flex-shrink: 0; }
+  .chat-chips[hidden] { display: none; }
+  .chat-chip {
+    font-family: inherit; font-size: 12px; font-weight: 700;
+    color: #111827; background: #fff;
+    border: 1.5px solid #d1d5db; border-radius: 99px;
+    padding: 6px 12px; cursor: pointer;
+  }
+  .chat-chip:hover { background: #FFD700; border-color: #FFD700; }
 
   .chat-panel {
     position: fixed;
-    bottom: 90px;
+    bottom: 100px;
     right: 24px;
     width: 340px;
     max-width: calc(100vw - 32px);
     height: 480px;
-    max-height: calc(100vh - 120px);
+    max-height: calc(100vh - 130px);
     background: #fff;
     border-radius: 16px;
     box-shadow: 0 8px 40px rgba(0,0,0,.18);
@@ -211,7 +603,18 @@ const {
     color: #fff;
     flex-shrink: 0;
   }
-  .chat-header__avatar { font-size: 24px; }
+  .chat-header__avatar {
+    width: 38px; height: 36px; flex-shrink: 0;
+    border-radius: 13px;
+    border: 1px solid rgba(255,255,255,.22);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .chat-header__avatar .bot-face { gap: 3px; }
+  .chat-header__avatar .bot-eyes { gap: 6px; }
+  .chat-header__avatar .bot-eye { width: 5px; height: 7px; }
+  .chat-header__avatar .bot-mouth { width: 10px; height: 5px; border-width: 2px; }
+  .chat-header__avatar.bot--wow .bot-eye { width: 6px; height: 9px; }
+  .chat-header__avatar.bot--happy .bot-eye { height: 4px; }
   .chat-header__name { font-weight: 700; font-size: 14px; }
   .chat-header__status { font-size: 11px; opacity: .7; }
   .chat-header__close {
@@ -258,12 +661,7 @@ const {
     border: 1px solid #e5e7eb;
     border-bottom-left-radius: 4px;
   }
-  .chat-cart-notif {
-    background: #f0fdf4 !important;
-    border-color: #86efac !important;
-    color: #166534 !important;
-  }
-  .chat-cart-notif a { color: #166534; font-weight: 700; }
+  .chat-msg--bot .chat-msg__bubble a { color: #1d4ed8; font-weight: 600; }
 
   /* Typing indicator */
   .chat-typing .chat-msg__bubble {
@@ -285,12 +683,14 @@ const {
     40% { transform: translateY(-5px); opacity: 1; }
   }
 
+  .chat-privacy { margin: 0; padding: 6px 12px 0; font-size: 10.5px; color: #6b7280; background: #fff; border-top: 1px solid #e5e7eb; flex-shrink: 0; }
+  .chat-privacy a { color: inherit; text-decoration: underline; }
+
   .chat-input-wrap {
     display: flex;
     align-items: center;
     gap: 8px;
     padding: 10px 12px;
-    border-top: 1px solid #e5e7eb;
     background: #fff;
     flex-shrink: 0;
   }
@@ -304,6 +704,18 @@ const {
     transition: border-color .15s;
   }
   .chat-input:focus { border-color: #111827; }
+  .chat-mic {
+    width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0;
+    background: none; border: none; color: #111827; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .chat-mic[hidden] { display: none; }
+  .chat-mic.is-listening { background: #dc2626; color: #fff; animation: mic-pulse 1.2s infinite; }
+  @keyframes mic-pulse { 50% { box-shadow: 0 0 0 6px rgba(220,38,38,.18); } }
+  .chat-speak { display: inline-block; margin-left: 6px; padding: 0 2px; background: none; border: none; cursor: pointer; font-size: 12px; opacity: .55; vertical-align: middle; }
+  .chat-speak:hover, .chat-speak.is-speaking { opacity: 1; }
+  .chat-speak.is-speaking { background: #FFD700; border-radius: 6px; }
+
   .chat-send {
     width: 36px; height: 36px;
     border-radius: 50%;
@@ -321,7 +733,12 @@ const {
   .chat-send:disabled { opacity: .5; cursor: not-allowed; }
 
   @media (max-width: 480px) {
-    .chat-panel { right: 8px; bottom: 84px; width: calc(100vw - 16px); }
+    .chat-panel { right: 8px; bottom: 92px; width: calc(100vw - 16px); }
     .chat-bubble { bottom: 16px; right: 16px; }
+    .chat-teaser { right: 16px; bottom: 90px; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .chat-bubble, .bot-eye, .chat-teaser, .chat-mic.is-listening { animation: none; }
   }
 </style>

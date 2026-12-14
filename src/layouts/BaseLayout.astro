@@ -82,7 +82,7 @@ const [settings, productCategories, chatProfile] = await Promise.all([
   sanityFetch<any>({ query: SITE_SETTINGS_QUERY }),
   sanityFetch<any[]>({ query: PRODUCT_CATEGORIES_QUERY }),
   import.meta.env.OPENAI_API_KEY
-    ? sanityFetch<any>({ query: `*[_type == "chatbotProfile"][0]{ name, greeting, avatarEmoji, tone }` })
+    ? sanityFetch<any>({ query: `*[_type == "chatbotProfile"][0]{ name, greeting, avatarEmoji, tone, whatsappFallback }` })
     : Promise.resolve(null),
 ]);
 const categories: { _id: string; title: string; slug: string }[] = productCategories ?? [];
@@ -422,6 +422,7 @@ const schemas = [
               {settings?.footerCopyright
                 ? settings.footerCopyright
                 : `© ${new Date().getFullYear()} ${settings?.siteName ?? ""}. Todos los derechos reservados.`}
+              {" · "}<a href="/privacidad/" style="color:inherit;text-decoration:underline">Aviso de privacidad</a>
             </p>
           </div>
         </div>
@@ -434,6 +435,7 @@ const schemas = [
         greeting={chatProfile?.greeting ?? "¡Hola! Soy Sparkly Fire, asistente de La Bodega del Instalador. ¿En qué puedo ayudarte?"}
         botName={chatProfile?.name ?? "Sparkly Fire"}
         avatarEmoji={chatProfile?.avatarEmoji ?? "🔥"}
+        whatsapp={chatProfile?.whatsappFallback?.trim() || settings?.organization?.whatsapp || ""}
       />
     )}
   </body>

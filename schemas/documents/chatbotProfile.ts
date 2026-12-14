@@ -41,7 +41,8 @@ export const chatbotProfile = defineType({
         { title: "Amigable y cercano", value: "friendly" },
         { title: "Técnico y preciso",   value: "technical" },
       ], layout: "radio" }, initialValue: "friendly" }),
-    defineField({ name: "enableCart", title: "Puede agregar productos al carrito", type: "boolean", group: "behavior", initialValue: true }),
+    // Sin uso: el chat ya no agrega al carrito. Oculto para que el dato guardado no salga como campo desconocido.
+    defineField({ name: "enableCart", type: "boolean", hidden: true }),
     defineField({ name: "enableSearch", title: "Puede buscar en el catálogo", type: "boolean", group: "behavior", initialValue: true }),
     defineField({ name: "whatsappFallback", title: "Número WhatsApp para escalar", type: "string", group: "behavior",
       description: "Si el usuario quiere hablar con una persona, el bot da este número." }),

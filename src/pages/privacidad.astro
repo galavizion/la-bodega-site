@@ -1,0 +1,109 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+// ── Completar antes de publicar ──────────────────────────────
+const RAZON_SOCIAL = "Bodega del Instalador"; // nombre legal de la empresa
+const DOMICILIO    = "Av. Bernardo Reyes 2026, Col. Industrial, C.P. 64440, Monterrey, N.L."; // domicilio para oír y recibir notificaciones
+const CORREO       = "orders@labodegadelinstalador.com"; // correo para solicitudes sobre datos personales
+const ACTUALIZADO  = "14 de diciembre de 2026";
+---
+
+<BaseLayout
+  title="Aviso de privacidad | La Bodega del Instalador"
+  description="Qué datos recoge La Bodega del Instalador, para qué los usa y cómo pedir que se corrijan o se borren."
+>
+  <main class="container privacy">
+    <h1>Aviso de privacidad</h1>
+    <p class="privacy__date">Última actualización: {ACTUALIZADO}</p>
+
+    <h2>Quién es responsable de tus datos</h2>
+    <p>
+      {RAZON_SOCIAL || <mark>[pendiente: razón social]</mark>},
+      con domicilio en {DOMICILIO || <mark>[pendiente: domicilio]</mark>}.
+    </p>
+
+    <h2>Qué datos recogemos</h2>
+    <ul>
+      <li><strong>Pedidos:</strong> nombre, empresa, correo, teléfono, dirección de entrega y los productos que compras.</li>
+      <li><strong>Tu cuenta:</strong> correo, datos de perfil, historial de pedidos y saldo de cashback.</li>
+      <li><strong>Formularios:</strong> lo que escribas al contactarnos, pedir una cotización o suscribirte.</li>
+      <li><strong>Juego:</strong> nombre, teléfono y puntajes.</li>
+      <li><strong>Asistente del chat:</strong> los mensajes que escribas. No escribas ahí datos personales ni de pago.</li>
+      <li><strong>Navegación:</strong> páginas y productos vistos, lo que agregas al carrito, desde qué sitio llegaste y un identificador aleatorio de la visita.</li>
+    </ul>
+    <p>Los datos de tu tarjeta los capturas directamente en Mercado Pago. Nuestro sitio no los recibe ni los guarda.</p>
+
+    <h2>Para qué los usamos</h2>
+    <ul>
+      <li>Surtir, cobrar y entregar tus pedidos, y avisarte de su estado.</li>
+      <li>Responder tus preguntas y cotizaciones.</li>
+      <li>Administrar tu cuenta, tus cupones y tu cashback.</li>
+      <li>Proteger el sitio contra abusos y robots.</li>
+      <li>Medir cómo se usa el sitio para mejorarlo.</li>
+    </ul>
+
+    <h2>El asistente del chat</h2>
+    <p>
+      El asistente es automático. Para contestarte, tus mensajes se envían a OpenAI, un proveedor ubicado
+      fuera de México, junto con los productos y secciones que viste en esa visita y lo que tienes en el carrito,
+      para entender de qué hablas. No guardamos las conversaciones en nuestra base de datos. Para medir el
+      servicio sí registramos lo que se busca, cuántas preguntas se hacen, a qué hora, cuánto duran y qué
+      enlaces se abren, ligado al identificador aleatorio de la visita. Para evitar abusos, el
+      servidor retiene tu dirección IP en memoria por un tiempo corto. Si pasas a WhatsApp, la conversación
+      se rige además por las condiciones de WhatsApp.
+    </p>
+    <p>
+      Si usas el micrófono para dictar, el reconocimiento de voz lo hace tu navegador, que puede enviar el audio
+      a su proveedor (por ejemplo, Google o Apple). Nosotros solo recibimos el texto.
+    </p>
+
+    <h2>Con quién se comparten</h2>
+    <p>No vendemos tus datos. Los reciben solo los proveedores que necesitamos para operar el sitio:</p>
+    <ul>
+      <li>Vercel (alojamiento del sitio) y Sanity y Neon (bases de datos).</li>
+      <li>Mercado Pago (pagos).</li>
+      <li>Resend (correos) y Telegram (avisos internos de fallas).</li>
+      <li>Cloudflare (verificación contra robots).</li>
+      <li>Google (Analytics y Tag Manager).</li>
+      <li>OpenAI (respuestas del asistente).</li>
+      <li>La paquetería que entregue tu pedido.</li>
+    </ul>
+    <p>Algunos están fuera de México. También entregaremos datos cuando una autoridad lo exija conforme a la ley.</p>
+
+    <h2>Cookies y datos guardados en tu navegador</h2>
+    <ul>
+      <li>Tu carrito y tus preferencias de los avisos del asistente.</li>
+      <li>Los productos y secciones que viste, para el asistente. Se borran al cerrar la pestaña.</li>
+      <li>La cookie de sesión de tu cuenta (7 días) y la del juego (1 año).</li>
+      <li>Cookies de Google para medir las visitas.</li>
+    </ul>
+    <p>
+      Puedes borrarlas o bloquearlas desde la configuración de tu navegador; el carrito o el inicio de sesión
+      podrían dejar de funcionar. Si tu navegador tiene activado «No rastrear» o Global Privacy Control, nuestra
+      medición propia no registra tu visita y el asistente no usa lo que viste. Esa señal no detiene las cookies
+      de Google; para eso, bloquéalas en tu navegador.
+    </p>
+
+    <h2>Tus derechos</h2>
+    <p>
+      Puedes pedir acceso a tus datos, su corrección o su eliminación, oponerte a su uso, limitarlo o retirar
+      tu consentimiento (derechos ARCO), conforme a la Ley Federal de Protección de Datos Personales en
+      Posesión de los Particulares. Envía tu solicitud a
+      {CORREO ? <a href={`mailto:${CORREO}`}>{CORREO}</a> : <mark>[pendiente: correo de contacto]</mark>}
+      con tu nombre, la forma de responderte, qué pides y un documento que acredite tu identidad.
+      Te contestaremos en un plazo máximo de 20 días hábiles.
+    </p>
+
+    <h2>Cambios a este aviso</h2>
+    <p>Si cambia, publicaremos la nueva versión en esta página con su fecha.</p>
+  </main>
+</BaseLayout>
+
+<style>
+  .privacy { max-width: 760px; margin: 32px auto 0; padding: 32px; border-radius: 14px; background: #fff; color: #111827; line-height: 1.65; font-size: 15px; }
+  .privacy h1 { font-size: 28px; margin: 0 0 4px; }
+  .privacy h2 { font-size: 18px; margin: 28px 0 8px; }
+  .privacy h1, .privacy h2 { color: #111827; }
+  .privacy ul { padding-left: 20px; }
+  .privacy__date { font-size: 13px; opacity: .65; }
+</style>

@@ -15,7 +15,8 @@ if (!isDev) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Estadísticas | Admin</title>
-  <style>
+  <!-- global: el contenido se dibuja con JavaScript y los estilos con alcance no lo alcanzan -->
+  <style is:global>
     *, *::before, *::after { box-sizing: border-box; }
     body {
       font-family: system-ui, sans-serif;
@@ -281,6 +282,66 @@ if (!isDev) {
       }).join("")}</div>`;
     }
 
+    // ── Asistente del chat ──
+    // Los términos de búsqueda vienen de visitantes: siempre se escapan.
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+    function duration(seconds) {
+      if (seconds == null) return "—";
+      const s = Math.round(seconds);
+      return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+    }
+
+    function chatHTML(c) {
+      const kpi = (value, label) => `<div class="kpi"><span class="kpi__value kpi__value--blue">${value}</span><span class="kpi__label">${label}</span></div>`;
+      const searches = c.searches || [];
+      const table = (list, empty) => tableHTML(
+        [{label:"#"},{label:"Búsqueda"},{label:"Veces", align:"text-right"},{label:"Usuarios", align:"text-right"}],
+        list.slice(0, 15).map((s, i) => `<tr><td>${i+1}</td><td>${esc(s.title)}</td><td class="text-right">${s.count}</td><td class="text-right">${s.users}</td></tr>`),
+        empty
+      );
+      const productTable = tableHTML(
+        [{label:"#"},{label:"Producto"},{label:"Clics", align:"text-right"}],
+        (c.products || []).map((p, i) => `<tr><td>${i+1}</td><td>${esc(p.title || p.slug)}</td><td class="text-right">${p.count}</td></tr>`),
+        "Sin clics aún"
+      );
+
+      return `
+        <h3 class="section-title">Asistente del chat <span>Un usuario es una visita; no cuenta a quien usa «No rastrear»</span></h3>
+        <div class="kpis">
+          ${kpi(c.opened || 0, "Abrieron el chat")}
+          ${kpi(c.wrote || 0, "Usuarios que escribieron")}
+          ${kpi(c.messages || 0, "Preguntas")}
+          ${kpi(c.wrote ? (c.messages / c.wrote).toFixed(1) : "—", "Preguntas por usuario")}
+          ${kpi(duration(c.durationSeconds), "Tiempo típico de conversación")}
+          ${kpi(c.responseMs == null ? "—" : (c.responseMs / 1000).toFixed(1) + " s", "Tiempo de respuesta")}
+          ${kpi(c.voice || 0, "Preguntas por voz")}
+          ${kpi(c.whatsapp || 0, "Pasaron a WhatsApp")}
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <h3 class="section-title">Lo que más buscan</h3>
+            <div class="card">${table(searches, "Sin búsquedas aún")}</div>
+          </div>
+          <div>
+            <h3 class="section-title">Buscan y no encuentran</h3>
+            <div class="card">${table(searches.filter(s => s.results === 0), "Nada sin resultados")}</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <div>
+            <h3 class="section-title">Productos abiertos desde el chat</h3>
+            <div class="card">${productTable}</div>
+          </div>
+          <div>
+            <h3 class="section-title">A qué hora preguntan</h3>
+            <div class="chart-wrap">${hourlyHTML(c.hourly || Array(24).fill(0))}</div>
+          </div>
+        </div>`;
+    }
+
     // ── CSV Export ──
     function exportCSV(d) {
       const lines = [];
@@ -339,6 +400,23 @@ if (!isDev) {
         const [label] = statusMap[o.status] || [o.status];
         lines.push(`${o.orderNumber},"${(o.customerName||"").replace(/"/g,'""')}",${o.customerEmail||""},${label},${o.total||0},${o.createdAt||""}`);
       });
+      lines.push("");
+
+      const c = d.chat || {};
+      const cell = (s) => `"${String(s ?? "").replace(/^[=+\-@]/, "'$&").replace(/"/g, '""')}"`; // sin fórmulas en Excel
+      lines.push("ASISTENTE DEL CHAT");
+      lines.push("Metrica,Valor");
+      lines.push(`Abrieron el chat,${c.opened || 0}`);
+      lines.push(`Usuarios que escribieron,${c.wrote || 0}`);
+      lines.push(`Preguntas,${c.messages || 0}`);
+      lines.push(`Preguntas por voz,${c.voice || 0}`);
+      lines.push(`Pasaron a WhatsApp,${c.whatsapp || 0}`);
+      lines.push(`Tiempo de conversacion (s),${Math.round(c.durationSeconds || 0)}`);
+      lines.push(`Tiempo de respuesta (ms),${Math.round(c.responseMs || 0)}`);
+      lines.push("");
+      lines.push("BUSQUEDAS EN EL CHAT");
+      lines.push("Busqueda,Veces,Usuarios,Resultados");
+      (c.searches || []).forEach(s => lines.push(`${cell(s.title)},${s.count},${s.users},${s.results}`));
       lines.push("");
 
       lines.push("TENDENCIA DIARIA");
@@ -505,6 +583,7 @@ if (!isDev) {
           <h3 class="section-title">Embudo de conversión</h3>
           ${funnelHTML}
           ${kpis}
+          ${chatHTML(d.chat || {})}
 
           <div class="grid-2">
             <div>
