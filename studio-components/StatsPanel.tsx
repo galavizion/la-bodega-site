@@ -31,6 +31,13 @@ type Stats = {
   hourly: number[];
   daily: { day: string; views: number; carts: number; checkouts: number }[];
   categoryStats: { category: string; orders: number; revenue: number }[];
+  chat?: {
+    opened?: number; wrote?: number; messages?: number; voice?: number; whatsapp?: number;
+    responseMs?: number | null; durationSeconds?: number | null;
+    searches: { title: string; count: number; users: number; results: number | null }[];
+    products: { slug: string; title: string; count: number }[];
+    hourly: number[];
+  };
 };
 
 const fmt = (n: number) => n?.toLocaleString("es-MX", { style: "currency", currency: "MXN" }) ?? "$0";
@@ -43,6 +50,22 @@ const STATUS_LABELS: Record<string, string> = {
   shipped: "🚚 Enviado", delivered: "🏠 Entregado",
   cancelled: "❌ Cancelado", deleted: "🗑️ Eliminado",
 };
+
+const duration = (seconds?: number | null) => {
+  if (seconds == null) return "—";
+  const s = Math.round(seconds);
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+};
+const chatKpis = (c: Stats["chat"]): [string, string][] => [
+  ["Abrieron el chat", num(c?.opened ?? 0)],
+  ["Usuarios que escribieron", num(c?.wrote ?? 0)],
+  ["Preguntas", num(c?.messages ?? 0)],
+  ["Preguntas por usuario", c?.wrote ? ((c.messages ?? 0) / c.wrote).toFixed(1) : "—"],
+  ["Tiempo típico de conversación", duration(c?.durationSeconds)],
+  ["Tiempo de respuesta", c?.responseMs == null ? "—" : `${(c.responseMs / 1000).toFixed(1)} s`],
+  ["Preguntas por voz", num(c?.voice ?? 0)],
+  ["Pasaron a WhatsApp", num(c?.whatsapp ?? 0)],
+];
 
 const HOUR_LABELS = Array.from({ length: 24 }, (_, i) => `${i}:00`);
 
@@ -246,6 +269,28 @@ function exportPdf(stats: Stats, days: number) {
     });
   }
 
+  doc.addPage();
+  doc.setFontSize(13);
+  doc.text("Asistente del chat", 14, 15);
+  autoTable(doc, {
+    startY: 21,
+    head: [["Métrica", "Valor"]],
+    body: chatKpis(stats.chat),
+    theme: "striped",
+    headStyles: { fillColor: [52, 152, 219] },
+    styles: { fontSize: 9 },
+  });
+  if (stats.chat?.searches.length) {
+    autoTable(doc, {
+      startY: (doc as any).lastAutoTable.finalY + 10,
+      head: [["Búsqueda en el chat", "Veces", "Usuarios", "Resultados"]],
+      body: stats.chat.searches.map((r) => [r.title, r.count, r.users, r.results ?? "—"]),
+      theme: "striped",
+      headStyles: { fillColor: [46, 204, 113] },
+      styles: { fontSize: 9 },
+    });
+  }
+
   doc.save(`estadisticas-${days}d-${new Date().toISOString().slice(0, 10)}.pdf`);
 }
 
@@ -254,7 +299,7 @@ export function StatsPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [days, setDays] = useState(30);
-  const [tab, setTab] = useState<"overview" | "products" | "analytics" | "orders">("overview");
+  const [tab, setTab] = useState<"overview" | "products" | "analytics" | "orders" | "bot">("overview");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -293,10 +338,10 @@ export function StatsPanel() {
       </div>
 
       <div style={styles.tabs}>
-        {(["overview", "products", "analytics", "orders"] as const).map((t) => (
+        {(["overview", "products", "analytics", "orders", "bot"] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)}
             style={t === tab ? { ...styles.tab, ...styles.tabActive } : styles.tab}>
-            {{ overview: "📈 Resumen", products: "📦 Productos", analytics: "👁 Analítica", orders: "🧾 Pedidos" }[t]}
+            {{ overview: "📈 Resumen", products: "📦 Productos", analytics: "👁 Analítica", orders: "🧾 Pedidos", bot: "🤖 Bot" }[t]}
           </button>
         ))}
       </div>
@@ -305,6 +350,7 @@ export function StatsPanel() {
       {tab === "products" && <ProductsTab stats={stats} />}
       {tab === "analytics" && <AnalyticsTab stats={stats} />}
       {tab === "orders" && <OrdersTab stats={stats} />}
+      {tab === "bot" && <BotTab stats={stats} />}
     </div>
   );
 }
@@ -557,6 +603,56 @@ function OrdersTab({ stats }: { stats: Stats }) {
           </table>
         </div>
       </>}
+    </div>
+  );
+}
+
+function BotTab({ stats }: { stats: Stats }) {
+  const c = stats.chat;
+  const searches = c?.searches ?? [];
+  const hourly = c?.hourly ?? [];
+  const maxHour = Math.max(...hourly, 1);
+  const searchTable = (rows: typeof searches, empty: string) => rows.length ? (
+    <table style={styles.table}>
+      <thead><tr><th style={styles.th}>#</th><th style={styles.th}>Búsqueda</th><th style={styles.thR}>Veces</th><th style={styles.thR}>Usuarios</th></tr></thead>
+      <tbody>
+        {rows.slice(0, 15).map((r, i) => (
+          <tr key={i} style={i % 2 === 0 ? styles.trEven : undefined}>
+            <td style={styles.td}>{i + 1}</td>
+            <td style={styles.td}>{r.title}</td>
+            <td style={styles.tdR}>{num(r.count)}</td>
+            <td style={styles.tdR}>{num(r.users)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  ) : <p style={{ color: "#888", fontSize: 13 }}>{empty}</p>;
+
+  return (
+    <div>
+      <p style={{ color: "#888", fontSize: 12 }}>Un usuario es una visita; no cuenta a quien usa «No rastrear».</p>
+      <div style={styles.grid4}>
+        {chatKpis(c).map(([label, value]) => <KpiCard key={label} label={label} value={value} />)}
+      </div>
+
+      <h3 style={styles.sectionTitle}>Lo que más buscan</h3>
+      {searchTable(searches, "Sin búsquedas aún")}
+
+      <h3 style={styles.sectionTitle}>Buscan y no encuentran</h3>
+      {searchTable(searches.filter((r) => r.results === 0), "Nada sin resultados")}
+
+      <h3 style={styles.sectionTitle}>Productos abiertos desde el chat</h3>
+      <RankTable items={c?.products ?? []} />
+
+      <h3 style={styles.sectionTitle}>A qué hora preguntan</h3>
+      <div style={styles.hourlyGrid}>
+        {hourly.map((v, i) => (
+          <div key={i} style={styles.hourlyCol} title={`${HOUR_LABELS[i]} · ${v}`}>
+            <div style={{ ...styles.hourlyBar, height: `${(v / maxHour) * 60}px`, background: "#3498db" }} />
+            <div style={styles.hourlyLabel}>{i}</div>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
