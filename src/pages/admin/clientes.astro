@@ -1,0 +1,276 @@
+---
+import AdminNav from "../../components/AdminNav.astro";
+
+export const prerender = false;
+
+const isDev = import.meta.env.DEV;
+if (!isDev) {
+  return Astro.redirect("/");
+}
+---
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Clientes | Admin</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      font-family: system-ui, sans-serif;
+      background: #0f172a;
+      color: #e2e8f0;
+      margin: 0;
+      min-height: 100vh;
+      padding: 40px 20px;
+    }
+    .wrap { max-width: 1200px; margin: 0 auto; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    .sub { opacity: .6; margin: 0 0 20px; font-size: 14px; }
+
+    .toolbar {
+      display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 20px;
+    }
+    .search-input {
+      flex: 1; min-width: 200px; padding: 8px 14px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.05);
+      color: inherit; font-size: 14px; outline: none;
+    }
+    .search-input::placeholder { color: rgba(255,255,255,.3); }
+    .search-input:focus { border-color: rgba(66,117,255,.5); }
+
+    .btn {
+      padding: 8px 14px; border-radius: 8px; border: 1px solid rgba(255,255,255,.12);
+      background: rgba(255,255,255,.05); color: inherit; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: background .2s;
+    }
+    .btn:hover { background: rgba(255,255,255,.1); }
+    .btn--green { border-color: rgba(74,222,128,.3); background: rgba(74,222,128,.1); color: #4ade80; }
+    .btn--green:hover { background: rgba(74,222,128,.2); }
+
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 24px;
+    }
+    .kpi {
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 14px;
+      padding: 18px 16px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi__value { font-size: 28px; font-weight: 800; line-height: 1.1; }
+    .kpi__label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; opacity: .5; font-weight: 600; }
+
+    .card {
+      background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 14px; overflow: hidden;
+      margin-bottom: 20px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    thead { background: rgba(255,255,255,.06); }
+    th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid rgba(255,255,255,.06); }
+    th { font-size: 11px; text-transform: uppercase; opacity: .5; font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; }
+    th:hover { opacity: .8; }
+    th .sort-arrow { margin-left: 4px; font-size: 10px; }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(255,255,255,.03); }
+    .text-right { text-align: right; }
+
+    .tag {
+      display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;
+    }
+    .tag--vip { background: rgba(255,215,0,.15); color: #FFD700; }
+    .tag--new { background: rgba(96,165,250,.15); color: #60a5fa; }
+    .tag--inactive { background: rgba(255,255,255,.08); color: rgba(255,255,255,.4); }
+
+    .loading { text-align: center; padding: 60px; opacity: .4; }
+    .empty-row { text-align: center; padding: 24px; opacity: .35; font-size: 13px; }
+    .count-info { font-size: 13px; opacity: .5; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <AdminNav active="clientes" />
+    <h1>👥 Clientes</h1>
+    <p class="sub">Todos los clientes que han creado cuenta o realizado un pedido.</p>
+
+    <div class="toolbar">
+      <input type="text" class="search-input" id="search" placeholder="Buscar por nombre, email, teléfono o empresa…" />
+      <button class="btn btn--green" id="exportBtn">📥 Exportar CSV</button>
+    </div>
+
+    <div id="kpis"></div>
+    <div id="count-info" class="count-info"></div>
+    <div id="content">
+      <div class="loading">Cargando clientes…</div>
+    </div>
+  </div>
+
+  <script is:inline>
+    let allCustomers = [];
+    let filtered = [];
+    let sortKey = "lastOrderDate";
+    let sortAsc = false;
+
+    const fmt = (n) => "$" + Number(n || 0).toLocaleString("es-MX", { maximumFractionDigits: 0 });
+
+    function timeAgo(dateStr) {
+      if (!dateStr) return "—";
+      const diff = Date.now() - new Date(dateStr).getTime();
+      const mins = Math.floor(diff / 60000);
+      if (mins < 60) return `hace ${mins}m`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `hace ${hrs}h`;
+      const days = Math.floor(hrs / 24);
+      if (days < 30) return `hace ${days}d`;
+      const months = Math.floor(days / 30);
+      return `hace ${months} mes${months > 1 ? "es" : ""}`;
+    }
+
+    function customerTag(c) {
+      if (c.confirmedOrders >= 3) return '<span class="tag tag--vip">VIP</span>';
+      const last = c.lastOrderDate ? new Date(c.lastOrderDate) : null;
+      if (last && Date.now() - last.getTime() < 30 * 86400000) return '<span class="tag tag--new">Reciente</span>';
+      if (!c.totalOrders) return '<span class="tag tag--inactive">Sin pedidos</span>';
+      return "";
+    }
+
+    function render() {
+      const el = document.getElementById("content");
+      const countEl = document.getElementById("count-info");
+
+      countEl.textContent = `Mostrando ${filtered.length} de ${allCustomers.length} clientes`;
+
+      if (!filtered.length) {
+        el.innerHTML = '<div class="card"><div class="empty-row">No se encontraron clientes</div></div>';
+        return;
+      }
+
+      const arrow = (key) => sortKey === key ? `<span class="sort-arrow">${sortAsc ? "▲" : "▼"}</span>` : "";
+
+      const rows = filtered.map(c => `<tr>
+        <td><strong>${c.name || "—"}</strong> ${customerTag(c)}</td>
+        <td>${c.email}</td>
+        <td>${c.phone || "—"}</td>
+        <td>${c.company || "—"}</td>
+        <td class="text-right">${c.totalOrders}</td>
+        <td class="text-right">${c.confirmedOrders}</td>
+        <td class="text-right">${fmt(c.totalSpent)}</td>
+        <td>${c.firstOrderDate ? new Date(c.firstOrderDate).toLocaleDateString("es-MX") : "—"}</td>
+        <td>${timeAgo(c.lastOrderDate)}</td>
+      </tr>`).join("");
+
+      el.innerHTML = `<div class="card"><table>
+        <thead><tr>
+          <th data-sort="name">Nombre ${arrow("name")}</th>
+          <th data-sort="email">Email ${arrow("email")}</th>
+          <th>Teléfono</th>
+          <th data-sort="company">Empresa ${arrow("company")}</th>
+          <th class="text-right" data-sort="totalOrders">Pedidos ${arrow("totalOrders")}</th>
+          <th class="text-right" data-sort="confirmedOrders">Confirmados ${arrow("confirmedOrders")}</th>
+          <th class="text-right" data-sort="totalSpent">Total gastado ${arrow("totalSpent")}</th>
+          <th data-sort="firstOrderDate">Primera compra ${arrow("firstOrderDate")}</th>
+          <th data-sort="lastOrderDate">Última actividad ${arrow("lastOrderDate")}</th>
+        </tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>`;
+
+      el.querySelectorAll("th[data-sort]").forEach(th => {
+        th.addEventListener("click", () => {
+          const key = th.dataset.sort;
+          if (sortKey === key) { sortAsc = !sortAsc; } else { sortKey = key; sortAsc = false; }
+          applySort();
+          render();
+        });
+      });
+    }
+
+    function applySort() {
+      filtered.sort((a, b) => {
+        let va = a[sortKey] ?? "";
+        let vb = b[sortKey] ?? "";
+        if (typeof va === "number") return sortAsc ? va - vb : vb - va;
+        va = String(va).toLowerCase();
+        vb = String(vb).toLowerCase();
+        return sortAsc ? va.localeCompare(vb) : vb.localeCompare(va);
+      });
+    }
+
+    function applyFilter() {
+      const q = document.getElementById("search").value.toLowerCase().trim();
+      filtered = q
+        ? allCustomers.filter(c =>
+            (c.name ?? "").toLowerCase().includes(q) ||
+            (c.email ?? "").toLowerCase().includes(q) ||
+            (c.phone ?? "").toLowerCase().includes(q) ||
+            (c.company ?? "").toLowerCase().includes(q)
+          )
+        : [...allCustomers];
+      applySort();
+      render();
+    }
+
+    document.getElementById("search").addEventListener("input", applyFilter);
+
+    document.getElementById("exportBtn").addEventListener("click", () => {
+      if (!filtered.length) return;
+      const lines = ["Nombre,Email,Teléfono,Empresa,Pedidos,Confirmados,Total gastado,Primera compra,Última actividad"];
+      filtered.forEach(c => {
+        lines.push([
+          `"${(c.name || "").replace(/"/g, '""')}"`,
+          c.email,
+          c.phone || "",
+          `"${(c.company || "").replace(/"/g, '""')}"`,
+          c.totalOrders,
+          c.confirmedOrders,
+          c.totalSpent,
+          c.firstOrderDate ? new Date(c.firstOrderDate).toLocaleDateString("es-MX") : "",
+          c.lastOrderDate ? new Date(c.lastOrderDate).toLocaleDateString("es-MX") : "",
+        ].join(","));
+      });
+      const bom = "﻿";
+      const blob = new Blob([bom + lines.join("\n")], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `clientes-${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    async function load() {
+      try {
+        const res = await fetch("/api/admin/customers");
+        const d = await res.json();
+        if (d.error) {
+          document.getElementById("content").innerHTML = `<p style="color:#f87171">${d.error}</p>`;
+          return;
+        }
+
+        allCustomers = d.customers || [];
+        filtered = [...allCustomers];
+        applySort();
+
+        const withOrders = allCustomers.filter(c => c.totalOrders > 0);
+        const vips = allCustomers.filter(c => c.confirmedOrders >= 3);
+        const totalRevenue = allCustomers.reduce((s, c) => s + (c.totalSpent || 0), 0);
+        const recent30d = allCustomers.filter(c => {
+          if (!c.firstOrderDate) return false;
+          return Date.now() - new Date(c.firstOrderDate).getTime() < 30 * 86400000;
+        });
+
+        document.getElementById("kpis").innerHTML = `<div class="kpis">
+          <div class="kpi"><span class="kpi__value" style="color:#60a5fa">${allCustomers.length}</span><span class="kpi__label">Total clientes</span></div>
+          <div class="kpi"><span class="kpi__value" style="color:#4ade80">${withOrders.length}</span><span class="kpi__label">Con pedidos</span></div>
+          <div class="kpi"><span class="kpi__value" style="color:#FFD700">${vips.length}</span><span class="kpi__label">VIP (3+ compras)</span></div>
+          <div class="kpi"><span class="kpi__value" style="color:#a78bfa">${recent30d.length}</span><span class="kpi__label">Nuevos (30 días)</span></div>
+          <div class="kpi"><span class="kpi__value" style="color:#FFD700">${fmt(totalRevenue)}</span><span class="kpi__label">Ingreso total</span></div>
+        </div>`;
+
+        render();
+      } catch (e) {
+        document.getElementById("content").innerHTML = `<p style="color:#f87171">Error: ${e.message}</p>`;
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>
