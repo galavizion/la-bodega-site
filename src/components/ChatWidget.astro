@@ -342,8 +342,9 @@ const waNumber = whatsapp.replace(/\D/g, "");
     input.focus();
   });
 
-  // ── Globitos según la página ───────────────────────────
-  // Máximo 1 por página y 3 por visita, con 45 s entre uno y otro.
+  // ── Globitos según lo que se está leyendo ──────────────
+  // Salen cuando la persona se queda quieta en una parte del inicio o de la tienda.
+  // Máximo 3 por visita, con 45 s entre uno y otro, y sin repetir la misma parte.
   // Cada globito trae cómo sigue la plática cuando le dan clic.
   const LINES = {
     inicio: [
@@ -391,6 +392,7 @@ const waNumber = whatsapp.replace(/\D/g, "");
     const path = location.pathname.replace(/\/+$/, "") || "/";
     if (path === "/") return "inicio";
     if (path === "/carrito") return "carrito";
+    if (path === "/catalogo") return "categoria";
     if (/^\/catalogo(\/(categoria|familia|marca)\/[^/]+|\/nuevos)?$/.test(path)) return "categoria";
     if (/^\/catalogo\/[^/]+$/.test(path)) return "producto";
     return null;
@@ -410,23 +412,95 @@ const waNumber = whatsapp.replace(/\D/g, "");
       && panel.style.display === "none";
   }
 
+  const DWELL = 6000; // sin moverse de una parte este tiempo = la está leyendo
   const page = pageType();
+  const shownParts = new Set();
+  let dwellTimer = null;
+  let hoveredCard = null; // producto bajo el cursor en los listados
+
+  const textOf = (el) => el?.textContent.replace(/\s+/g, " ").trim() || "";
+  const short = (t) => (t.length > 60 ? t.slice(0, 57).trimEnd() + "…" : t);
+
+  // La parte que ocupa el centro de la pantalla.
+  function centerPart() {
+    const y = window.innerHeight / 2;
+    const selector = page === "producto" ? "main .product, main .product-content" : "main > *";
+    return [...document.querySelectorAll(selector)].find((el) => {
+      const r = el.getBoundingClientRect();
+      return r.top <= y && r.bottom >= y;
+    });
+  }
+
+  // De qué hablar: el producto señalado, la sección en pantalla o, si no hay, la página.
+  function currentTopic() {
+    const card = textOf(hoveredCard?.querySelector("h2, h3"));
+    if (card) return {
+      key: "card:" + card,
+      line: "¿Te interesa " + short(card) + "? Pregúntame.",
+      next: "Sobre **" + card + "**: ¿qué quieres saber?",
+    };
+
+    const part = centerPart();
+    const title = textOf(document.querySelector("h1"));
+
+    if (page === "inicio") {
+      const heading = textOf(part?.querySelector("h1, h2, h3"));
+      if (heading) return {
+        key: "part:" + heading,
+        line: "¿Dudas sobre «" + short(heading) + "»? Pregúntame.",
+        next: "Sobre **" + heading + "**: ¿qué te gustaría saber?",
+      };
+    }
+
+    if (page === "producto" && title && part?.classList.contains("product-content")) return {
+      key: "details",
+      line: "¿Dudas con los detalles de esta pieza? Pregúntame.",
+      next: "Sobre **" + title + "**: ¿qué detalle quieres revisar?",
+    };
+
+    const count = Number(read(sessionStorage, "bdi_teaser_count") || 0);
+    const [line, next] = LINES[page][count % LINES[page].length];
+    // Con el nombre en el mensaje, el asistente sabe de qué producto o categoría se habla.
+    const named = (page === "producto" || page === "categoria") && title;
+    return { key: "page", line, next: named ? "Sobre **" + title + "**: " + next : next };
+  }
+
+  function showTeaser() {
+    if (document.hidden || !canShowTeaser()) return;
+    if (document.activeElement?.matches("input, textarea, select")) return; // está llenando algo
+    if (page === "carrito" && !window.Cart?.getCount()) return;
+    const { key, line, next } = currentTopic();
+    if (shownParts.has(key)) return;
+    shownParts.add(key);
+    hideTeaser();
+    teaserText.textContent = line;
+    followUp = next;
+    teaser.hidden = false;
+    const count = Number(read(sessionStorage, "bdi_teaser_count") || 0);
+    store(sessionStorage, "bdi_teaser_count", String(count + 1));
+    store(sessionStorage, "bdi_teaser_at", String(Date.now()));
+    mood("wink", 1400);
+    teaserTimer = setTimeout(hideTeaser, 9000);
+  }
+
+  // Cada vez que se mueve a otra parte, la cuenta empieza de nuevo.
+  function waitForDwell() {
+    clearTimeout(dwellTimer);
+    dwellTimer = setTimeout(() => { showTeaser(); waitForDwell(); }, DWELL);
+  }
+
   if (page) {
-    teaserTimer = setTimeout(() => {
-      if (document.hidden || !canShowTeaser()) return;
-      if (page === "carrito" && !window.Cart?.getCount()) return;
-      const count = Number(read(sessionStorage, "bdi_teaser_count") || 0);
-      const [line, next] = LINES[page][count % LINES[page].length];
-      // Con el nombre en el mensaje, el asistente sabe de qué producto o categoría se habla.
-      const name = (page === "producto" || page === "categoria") && document.querySelector("h1")?.textContent.trim();
-      teaserText.textContent = line;
-      followUp = name ? "Sobre **" + name + "**: " + next : next;
-      teaser.hidden = false;
-      store(sessionStorage, "bdi_teaser_count", String(count + 1));
-      store(sessionStorage, "bdi_teaser_at", String(Date.now()));
-      mood("wink", 1400);
-      teaserTimer = setTimeout(hideTeaser, 9000);
-    }, 5000);
+    waitForDwell();
+    window.addEventListener("scroll", waitForDwell, { passive: true });
+    document.addEventListener("visibilitychange", waitForDwell);
+    document.addEventListener("pointerover", (e) => {
+      // Pasar el cursor por el propio globito no cambia lo que se estaba viendo.
+      if (e.target.closest("#chatTeaser, #chatBubble, #chatPanel")) return;
+      const card = e.target.closest("main .card, main .fam-card");
+      if (card === hoveredCard) return;
+      hoveredCard = card;
+      waitForDwell();
+    });
   }
 
   // ── Llegada desde Google Shopping ──────────────────────

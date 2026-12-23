@@ -161,6 +161,10 @@ if (!isDev) {
     <div id="content">
       <div class="loading">Cargando estadísticas…</div>
     </div>
+
+    <h3 class="section-title">Conversaciones con el asistente <span>Se borran solas a los 90 días</span></h3>
+    <div id="chats"></div>
+    <button class="period-btn-more btn-export" id="moreChats" hidden>Ver más</button>
   </div>
 
   <script is:inline>
@@ -341,6 +345,34 @@ if (!isDev) {
           </div>
         </div>`;
     }
+
+    // ── Conversaciones ──
+    const plain = (s) => String(s ?? "").replace(/\[([^\]\n]+)\]\([^)\s]*\)/g, "$1").replace(/\*\*/g, "");
+    const line = (who, text) => `<p style="margin:6px 0;white-space:pre-wrap"><strong>${who}:</strong> ${esc(plain(text))}</p>`;
+    let nextChats = 0;
+
+    async function loadChats() {
+      const box = document.getElementById("chats");
+      const more = document.getElementById("moreChats");
+      more.hidden = true;
+      try {
+        const res = await fetch("/api/admin/conversations?offset=" + nextChats);
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        box.insertAdjacentHTML("beforeend", data.conversations.map((c) => `<details class="card" style="padding:12px 16px;margin-bottom:8px">
+          <summary style="cursor:pointer">${new Date(c.lastAt).toLocaleString("es-MX")} · ${c.turns.length} · ${esc(c.turns[0].question)}</summary>
+          ${c.turns[0].before ? line("Asistente", c.turns[0].before) : ""}
+          ${c.turns.map((t) => line("Visitante", t.question) + line("Asistente", t.answer)).join("")}
+        </details>`).join(""));
+        if (!box.children.length) box.innerHTML = '<div class="empty-row">Aún no hay conversaciones</div>';
+        nextChats = data.next;
+        more.hidden = data.next === null;
+      } catch (e) {
+        box.insertAdjacentHTML("beforeend", `<div class="empty-row">No se pudo leer el historial: ${esc(e.message)}</div>`);
+      }
+    }
+    document.getElementById("moreChats").addEventListener("click", loadChats);
+    loadChats();
 
     // ── CSV Export ──
     function exportCSV(d) {

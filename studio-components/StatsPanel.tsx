@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { ConversationsTab } from "./ConversationsTab";
 
 type Stats = {
   period: { days: number; since: string };
@@ -299,7 +300,7 @@ export function StatsPanel() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [days, setDays] = useState(30);
-  const [tab, setTab] = useState<"overview" | "products" | "analytics" | "orders" | "bot">("overview");
+  const [tab, setTab] = useState<"overview" | "products" | "analytics" | "orders" | "bot" | "chats">("overview");
 
   const load = useCallback(() => {
     setLoading(true);
@@ -338,10 +339,10 @@ export function StatsPanel() {
       </div>
 
       <div style={styles.tabs}>
-        {(["overview", "products", "analytics", "orders", "bot"] as const).map((t) => (
+        {(["overview", "products", "analytics", "orders", "bot", "chats"] as const).map((t) => (
           <button key={t} onClick={() => setTab(t)}
             style={t === tab ? { ...styles.tab, ...styles.tabActive } : styles.tab}>
-            {{ overview: "📈 Resumen", products: "📦 Productos", analytics: "👁 Analítica", orders: "🧾 Pedidos", bot: "🤖 Bot" }[t]}
+            {{ overview: "📈 Resumen", products: "📦 Productos", analytics: "👁 Analítica", orders: "🧾 Pedidos", bot: "🤖 Bot", chats: "💬 Conversaciones" }[t]}
           </button>
         ))}
       </div>
@@ -351,6 +352,7 @@ export function StatsPanel() {
       {tab === "analytics" && <AnalyticsTab stats={stats} />}
       {tab === "orders" && <OrdersTab stats={stats} />}
       {tab === "bot" && <BotTab stats={stats} />}
+      {tab === "chats" && <ConversationsTab />}
     </div>
   );
 }

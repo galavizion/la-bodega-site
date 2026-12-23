@@ -4,6 +4,8 @@ import { createClient } from "@sanity/client";
 import { stripAccents } from "../../lib/text";
 import { pool } from "../../lib/db";
 import { cleanTerm } from "../../lib/chatStats";
+import { saveTurn, type ChatTurn } from "../../lib/chatLog";
+import { extractSize, titleSizes, sizeValue, baseTitle } from "../../lib/sizes";
 
 export const prerender = false;
 
@@ -51,7 +53,9 @@ ${faqBlock ? `## Preguntas frecuentes\n${faqBlock}` : ""}
 - No inventes especificaciones, medidas, materiales, certificaciones, compatibilidades, existencias, tiempos de entrega ni normas. Solo puedes afirmar lo que venga en los resultados de búsqueda o en la información de arriba. Si no está ahí, dilo y usa whatsapp_fallback para que lo confirme una persona.
 - No des recomendaciones de diseño, instalación o cumplimiento de normas de un sistema contra incendios: eso lo confirma una persona por WhatsApp.
 - Si alguien reporta un incendio o una emergencia en curso, dile que llame al 911 de inmediato. Sin bromas ni productos.
-- Si la persona quiere hablar con alguien, usa la herramienta whatsapp_fallback.
+- Si la persona quiere hablar con alguien, usa la herramienta whatsapp_fallback. Pasa en "resumen" qué necesita (producto, medida y cantidad, si los dijo) para que quien la atienda no empiece de cero. Pon el enlace que devuelve la herramienta, copiado exacto, así: [Escribir por WhatsApp](enlace).
+- Si preguntan por otra medida o variante de un producto, usa get_variants con el enlace del producto (si no lo tienes, búscalo antes con search_products). Dile qué medidas hay; no digas cuáles están en existencia.
+- Si piden una medida que no existe, dilo y ofrece las que sí hay.
 - Si preguntan por un producto, usa search_products. Si preguntan por servicios, la empresa, franquicias o guías, usa search_content.
 - Cada vez que menciones un producto, incluye su enlace tal como lo devolvió search_products, con el formato [nombre](/catalogo/...). Nunca inventes ni modifiques enlaces.
 - Nombra cada producto exactamente como viene en la búsqueda; no afirmes que es de un tipo que su nombre no dice.
@@ -142,9 +146,28 @@ const tools: OpenAI.Chat.Completions.ChatCompletionTool[] = [
   {
     type: "function",
     function: {
+      name: "get_variants",
+      description: "Lista las otras medidas y variantes de un producto (los productos de su misma familia). Úsalo cuando la persona pregunte por otra medida, otro tamaño o una variante de lo que está viendo.",
+      parameters: {
+        type: "object",
+        properties: {
+          slug: { type: "string", description: "Identificador del producto: lo que va entre /catalogo/ y la última /, ej: 'codo-ranurado-2'" },
+          query: { type: "string", description: "Solo si no tienes el slug: nombre del producto" },
+        },
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
       name: "whatsapp_fallback",
-      description: "Proporciona el enlace de WhatsApp para que el usuario hable con un agente humano.",
-      parameters: { type: "object", properties: {} },
+      description: "Proporciona el enlace de WhatsApp para que el usuario hable con un agente humano. El enlace ya lleva el resumen escrito.",
+      parameters: {
+        type: "object",
+        properties: {
+          resumen: { type: "string", description: "Una frase con lo que necesita: producto, medida y cantidad. Ej: 'Cotizar 20 codos ranurados de 2 pulgadas'" },
+        },
+      },
     },
   },
 ];
@@ -212,8 +235,12 @@ const STOPWORDS = new Set([
 ]);
 
 async function runSearchProducts(query: string, onResults?: (n: number) => void): Promise<string> {
+  // La medida se saca aparte ("2\"", "2 pulgadas", "50 mm"): Sanity corta "2-1/2" en pedazos
+  // y buscar "2" o "1/2" trae también 2-1/2 y 1-1/2. Se compara con las medidas del título.
+  const { size, rest } = extractSize(query);
+
   // Por palabras: "soporte sísmico de 1 pulgada" no aparece tal cual en ningún título.
-  const words = query.toLowerCase().split(/[^\p{L}\p{N}\/.-]+/u)
+  const words = rest.toLowerCase().split(/[^\p{L}\p{N}\/.-]+/u)
     .filter((w) => w && !STOPWORDS.has(stripAccents(w)))
     .slice(0, 6);
   if (!words.length) return "Indica qué producto buscas.";
@@ -227,9 +254,11 @@ async function runSearchProducts(query: string, onResults?: (n: number) => void)
     return `[title, excerpt, pt::text(body)] match $a${n} || [title, excerpt, pt::text(body)] match $b${n}`;
   });
 
+  // Con medida se traen más candidatos, porque luego se filtran por ella.
+  const limit = size ? 80 : 6;
   const search = (filter: string) => sanity.fetch<any[]>(
-    `*[_type == "catalogItem" && published != false && (${filter})][0...6]{
-      title, "slug": slug.current, excerpt
+    `*[_type == "catalogItem" && published != false && (${filter})][0...${limit}]{
+      title, "slug": slug.current, excerpt, sku, brand
     }`,
     params
   ).catch(() => [] as any[]);
@@ -240,14 +269,92 @@ async function runSearchProducts(query: string, onResults?: (n: number) => void)
     results = await search(words.map((_, n) => `title match $a${n} || title match $b${n}`).join(" || "));
   }
 
+  let note = "";
+  if (size && results.length) {
+    const exact = results.filter((p) => titleSizes(p.title).includes(size));
+    if (exact.length) {
+      results = exact;
+    } else {
+      const have = [...new Set(results.flatMap((p) => titleSizes(p.title)))].sort((a, b) => sizeValue(a) - sizeValue(b));
+      note = `No hay ese producto en ${size}". ${have.length ? `Medidas que sí aparecen: ${have.map((s) => s + '"').join(", ")}. ` : ""}Lo más parecido:\n`;
+    }
+  }
+  results = results.slice(0, 6);
+
   onResults?.(results.length);
   if (!results.length) return "No encontré productos que coincidan con esa búsqueda.";
 
-  // Sin precios a propósito: el modelo no puede repetir lo que no recibe.
-  return results.map((p) => {
+  // Sin precios ni existencias a propósito: el modelo no puede repetir lo que no recibe.
+  return note + results.map((p) => {
     const about = String(p.excerpt ?? "").replace(/\$\s?[\d.,]+/g, "").slice(0, 200);
-    return `- ${p.title} | enlace: /catalogo/${p.slug}/${about ? ` | descripción: ${about}` : ""}`;
+    const meta = [p.brand, p.sku && `SKU ${p.sku}`].filter(Boolean).join(", ");
+    return `- ${p.title} | enlace: /catalogo/${p.slug}/${meta ? ` | ${meta}` : ""}${about ? ` | descripción: ${about}` : ""}`;
   }).join("\n");
+}
+
+// Otras medidas y variantes: los productos de la misma familia, más las variantes propias.
+async function runVariants(slug?: string, query?: string): Promise<string> {
+  const cleanSlug = String(slug ?? "").replace(/^\/?catalogo\//, "").replace(/\/+$/, "").trim();
+  let item = cleanSlug
+    ? await sanity.fetch<any>(
+        `*[_type == "catalogItem" && published != false && slug.current == $slug][0]{
+          title, "slug": slug.current, sku, brand, familySlug, "variants": variants[]{ size, label, sku }
+        }`, { slug: cleanSlug }
+      ).catch(() => null)
+    : null;
+
+  if (!item && query) {
+    const found = await runSearchProducts(query);
+    const m = found.match(/\/catalogo\/([^/\s|]+)\//);
+    if (m) {
+      item = await sanity.fetch<any>(
+        `*[_type == "catalogItem" && published != false && slug.current == $slug][0]{
+          title, "slug": slug.current, sku, brand, familySlug, "variants": variants[]{ size, label, sku }
+        }`, { slug: m[1] }
+      ).catch(() => null);
+    }
+  }
+  if (!item) return "No encontré ese producto. Búscalo primero con search_products.";
+
+  const lines: string[] = [`Producto: ${item.title} (/catalogo/${item.slug}/)`];
+
+  const own = (item.variants ?? []).filter((v: any) => v?.size || v?.label);
+  if (own.length) {
+    lines.push("Variantes de este mismo producto:");
+    own.slice(0, 20).forEach((v: any) =>
+      lines.push(`- ${[v.size, v.label].filter(Boolean).join(" ")}${v.sku ? ` | SKU ${v.sku}` : ""}`));
+  }
+
+  let siblings: { title: string; slug: string; sku?: string }[] = [];
+  if (item.familySlug) {
+    siblings = await sanity.fetch<any[]>(
+      `*[_type == "catalogItem" && published != false && familySlug == $f && slug.current != $slug] | order(title asc)[0...40]{
+        title, "slug": slug.current, sku
+      }`, { f: item.familySlug, slug: item.slug }
+    ).catch(() => [] as any[]);
+  } else {
+    // Sin familia: se buscan los que se llaman igual salvo por la medida.
+    const base = baseTitle(item.title);
+    if (base.length > 6) {
+      const r = await sanity.fetch<any[]>(
+        `*[_type == "catalogItem" && published != false && title match $b && slug.current != $slug][0...40]{ title, "slug": slug.current, sku }`,
+        { b: base.split(/\s+/).slice(0, 4).map((w) => w + "*").join(" "), slug: item.slug }
+      ).catch(() => [] as any[]);
+      siblings = r.filter((p) => p.title.toLowerCase().startsWith(base.toLowerCase().slice(0, 12)));
+    }
+  }
+
+  if (siblings.length) {
+    const mine = titleSizes(item.title);
+    const sizes = [...new Set([...mine, ...siblings.flatMap((p) => titleSizes(p.title))])]
+      .sort((a, b) => sizeValue(a) - sizeValue(b));
+    if (sizes.length) lines.push(`Medidas en esta familia: ${sizes.map((s) => s + '"').join(", ")}`);
+    lines.push("Otros productos de la familia:");
+    siblings.forEach((p) => lines.push(`- ${p.title} | enlace: /catalogo/${p.slug}/${p.sku ? ` | SKU ${p.sku}` : ""}`));
+  }
+
+  if (!own.length && !siblings.length) lines.push("No tiene otras medidas ni variantes registradas en la tienda.");
+  return lines.join("\n");
 }
 
 // El modelo a veces inventa el dominio o el enlace: los propios se vuelven relativos
@@ -274,6 +381,26 @@ const RATE_LIMIT     = 20;              // mensajes por IP por ventana
 const RATE_WINDOW    = 10 * 60 * 1000;
 // En memoria: cada instancia del servidor lleva su propia cuenta.
 const hits = new Map<string, number[]>();
+
+// Tope de mensajes al día entre todos los visitantes: protege el saldo si llega tráfico de más
+// (por ejemplo, de una campaña). Se cuenta en la base de datos, sin guardar direcciones IP.
+const DAILY_LIMIT = Number(import.meta.env.CHAT_DAILY_LIMIT) || 2000;
+let dailyCache = { at: 0, count: 0 };
+
+async function overDailyLimit(): Promise<boolean> {
+  if (!import.meta.env.DATABASE_URL) return false;
+  if (Date.now() - dailyCache.at > 60_000) {
+    try {
+      const r = await pool.query(
+        `SELECT COUNT(*)::int AS n FROM analytics_events WHERE event = 'chat_message' AND created_at >= NOW() - INTERVAL '24 hours'`
+      );
+      dailyCache = { at: Date.now(), count: r.rows[0]?.n ?? 0 };
+    } catch {
+      return false; // si la base falla, el chat sigue
+    }
+  }
+  return dailyCache.count >= DAILY_LIMIT;
+}
 
 function rateLimited(ip: string): boolean {
   const now = Date.now();
@@ -314,6 +441,12 @@ async function record(sid: string | null, event: "chat_message" | "chat_search",
   await Promise.race([insert, new Promise((done) => setTimeout(done, 1500))]);
 }
 
+async function keep(turn: ChatTurn) {
+  if (!import.meta.env.DATABASE_URL) return;
+  const save = saveTurn(pool, turn).catch((e) => console.error("Conversación no guardada:", e?.message));
+  await Promise.race([save, new Promise((done) => setTimeout(done, 1500))]);
+}
+
 export const POST: APIRoute = async ({ request }) => {
   const started = Date.now();
   const key = import.meta.env.OPENAI_API_KEY;
@@ -350,13 +483,21 @@ export const POST: APIRoute = async ({ request }) => {
       .catch(() => null)) || "";
   const enableSearch = profile?.enableSearch !== false;
 
+  if (await overDailyLimit()) {
+    const num = whatsappFallback.replace(/\D/g, "");
+    return new Response(
+      JSON.stringify({ content: "Hoy ya atendí muchísimas consultas y por ahora no puedo contestar más." + (num ? ` Escríbenos por WhatsApp y te atiende una persona: https://wa.me/${num}` : " Contáctanos directamente y te atendemos.") }),
+      { status: 429, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
   const activeTools = tools.filter(t => {
     const name = t.type === "function" ? t.function.name : "";
     if (name === "search_products" && !enableSearch) return false;
     return true;
   });
 
-  const openai = new OpenAI({ apiKey: key });
+  const openai = new OpenAI({ apiKey: key, baseURL: import.meta.env.OPENAI_BASE_URL || undefined });
 
   const systemMsg: OpenAI.Chat.Completions.ChatCompletionMessageParam = {
     role: "system",
@@ -369,7 +510,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   for (let round = 0; round < 3; round++) {
     const completion = await openai.chat.completions.create({
-      model: "gpt-4o-mini",
+      model: import.meta.env.OPENAI_MODEL || "gpt-4o-mini",
       messages: allMessages,
       tools: activeTools,
       tool_choice: "auto",
@@ -384,7 +525,17 @@ export const POST: APIRoute = async ({ request }) => {
     if (choice.finish_reason !== "tool_calls" || !msg.tool_calls?.length) {
       // Respuesta final
       const content = await checkLinks(msg.content ?? "");
-      await record(sid, "chat_message", null, { ms: Date.now() - started, voice: body.voice === true });
+      const ms = Date.now() - started;
+      await Promise.all([
+        record(sid, "chat_message", null, { ms, voice: body.voice === true }),
+        sid && keep({
+          sid,
+          before: messages.at(-2)?.role === "assistant" ? messages.at(-2)!.content : null,
+          question: messages.at(-1)!.content,
+          answer: content,
+          voice: body.voice === true,
+        }),
+      ]);
       return new Response(
         JSON.stringify({ content }),
         { headers: { "Content-Type": "application/json" } }
@@ -405,11 +556,19 @@ export const POST: APIRoute = async ({ request }) => {
         if (term) await record(sid, "chat_search", term, { results: found });
       } else if (fnName === "search_content") {
         result = await runSearchContent(args.query);
+      } else if (fnName === "get_variants") {
+        result = await runVariants(args.slug, args.query);
       } else if (fnName === "whatsapp_fallback") {
         const num = whatsappFallback.replace(/\D/g, "");
-        result = num
-          ? `Número de WhatsApp: https://wa.me/${num}`
-          : "Por favor contáctanos directamente para atención personalizada.";
+        if (!num) {
+          result = "Por favor contáctanos directamente para atención personalizada.";
+        } else {
+          const resumen = String(args.resumen ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
+          // encodeURIComponent deja ! ' ( ) *, que romperían el enlace en el chat.
+          const enc = (s: string) => encodeURIComponent(s).replace(/[!'()*]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+          const text = resumen ? `Hola, vengo del chat de la tienda. ${resumen}` : "";
+          result = `Enlace de WhatsApp: https://wa.me/${num}${text ? `?text=${enc(text)}` : ""}`;
+        }
       }
 
       allMessages.push({

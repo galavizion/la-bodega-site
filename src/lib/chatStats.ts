@@ -1,5 +1,5 @@
 // Estadísticas del asistente. Se guardan en la misma tabla analytics_events.
-// Nunca se guarda el texto de la conversación, solo lo que se buscó.
+// El texto de las conversaciones se guarda aparte: ver chatLog.ts.
 
 /** Término de búsqueda sin correos ni teléfonos. */
 export function cleanTerm(term: unknown): string {

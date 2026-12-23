@@ -5,7 +5,7 @@ import BaseLayout from "../layouts/BaseLayout.astro";
 const RAZON_SOCIAL = "Bodega del Instalador"; // nombre legal de la empresa
 const DOMICILIO    = "Av. Bernardo Reyes 2026, Col. Industrial, C.P. 64440, Monterrey, N.L."; // domicilio para oír y recibir notificaciones
 const CORREO       = "orders@labodegadelinstalador.com"; // correo para solicitudes sobre datos personales
-const ACTUALIZADO  = "14 de diciembre de 2026";
+const ACTUALIZADO  = "18 de diciembre de 2026";
 ---
 
 <BaseLayout
@@ -46,8 +46,10 @@ const ACTUALIZADO  = "14 de diciembre de 2026";
     <p>
       El asistente es automático. Para contestarte, tus mensajes se envían a OpenAI, un proveedor ubicado
       fuera de México, junto con los productos y secciones que viste en esa visita y lo que tienes en el carrito,
-      para entender de qué hablas. No guardamos las conversaciones en nuestra base de datos. Para medir el
-      servicio sí registramos lo que se busca, cuántas preguntas se hacen, a qué hora, cuánto duran y qué
+      para entender de qué hablas. Guardamos tus preguntas y las respuestas durante 90 días, para revisar y
+      mejorar la atención; ocultamos los correos y teléfonos que detectamos, y no las guardamos si tienes
+      activado «No rastrear» o Global Privacy Control. Para medir el
+      servicio también registramos lo que se busca, cuántas preguntas se hacen, a qué hora, cuánto duran y qué
       enlaces se abren, ligado al identificador aleatorio de la visita. Para evitar abusos, el
       servidor retiene tu dirección IP en memoria por un tiempo corto. Si pasas a WhatsApp, la conversación
       se rige además por las condiciones de WhatsApp.
