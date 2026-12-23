@@ -429,6 +429,37 @@ const waNumber = whatsapp.replace(/\D/g, "");
     }, 5000);
   }
 
+  // ── Llegada desde Google Shopping ──────────────────────
+  // Quien entra directo a una ficha desde un anuncio o ficha gratuita de Shopping suele traer
+  // una pieza concreta en mente. Se le pregunta una sola vez si esta es la que busca o si
+  // necesita otra medida o variante. Shopping se reconoce por los parámetros que Google
+  // agrega al enlace: gclid/gbraid/wbraid (anuncios) o srsltid (fichas gratuitas).
+  function cameFromShopping() {
+    const q = new URLSearchParams(location.search);
+    return ["gclid", "gbraid", "wbraid", "srsltid"].some((k) => q.has(k))
+      || /shopping/i.test(q.get("utm_medium") || "") || /shopping/i.test(q.get("utm_source") || "");
+  }
+
+  if (page === "producto" && cameFromShopping() && read(sessionStorage, "bdi_shop_asked") !== "1") {
+    setTimeout(() => {
+      if (document.hidden || !canShowTeaser()) return;
+      if (document.activeElement?.matches("input, textarea, select")) return;
+      const title = textOf(document.querySelector("h1"));
+      store(sessionStorage, "bdi_shop_asked", "1");
+      hideTeaser();
+      teaserText.textContent = "¿Es esta la pieza exacta que buscas, o necesitas otra medida o variante?";
+      followUp = (title ? "Sobre **" + title + "**: " : "") +
+        "¿es la pieza exacta que buscas, o necesitas otra medida o variante? Cuéntame y te ayudo.";
+      teaser.hidden = false;
+      // Cuenta como un aviso de la visita: los demás globitos esperan su turno.
+      const count = Number(read(sessionStorage, "bdi_teaser_count") || 0);
+      store(sessionStorage, "bdi_teaser_count", String(count + 1));
+      store(sessionStorage, "bdi_teaser_at", String(Date.now()));
+      mood("wink", 1400);
+      teaserTimer = setTimeout(hideTeaser, 15000);
+    }, 4000);
+  }
+
   teaserText.addEventListener("click", continueTeaser);
   document.getElementById("chatTeaserClose").addEventListener("click", hideTeaser);
   document.getElementById("chatTeaserMute").addEventListener("click", () => {
