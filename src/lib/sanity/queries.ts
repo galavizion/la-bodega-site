@@ -186,6 +186,16 @@ export const homeQuery = groq`
       settings
     },
 
+    _type == "sectionCategoryModules" => {
+      title,
+      subtitle,
+      "onlyCategories": onlyCategories[]._ref,
+      productsPerModule,
+      useUtmFallback,
+      bgColor,
+      settings
+    },
+
     _type == "sectionSlider" => {
       mode,
       aspectRatio,
@@ -402,6 +412,16 @@ export const pageBySlugQuery = groq`
       settings
     },
 
+    _type == "sectionCategoryModules" => {
+      title,
+      subtitle,
+      "onlyCategories": onlyCategories[]._ref,
+      productsPerModule,
+      useUtmFallback,
+      bgColor,
+      settings
+    },
+
     _type == "sectionSlider" => {
       mode,
       aspectRatio,
@@ -473,6 +493,9 @@ export const CATALOG_BY_SLUG = groq`
   "slug": slug.current,
   excerpt,
   "category": category->title,
+  "categoryId": category._ref,
+  "parentCategoryId": category->parent._ref,
+  brand,
   disableMarkup,
   "categoryPricing": category->{
     markupPercent,

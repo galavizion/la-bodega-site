@@ -45,6 +45,7 @@ import { sectionSpace } from "./sections/sectionSpace";
 import { sectionProductsCarousel } from "./sections/sectionProductsCarousel";
 import { sectionSlider } from "./sections/sectionSlider";
 import { sectionTicker } from "./sections/sectionTicker";
+import { sectionCategoryModules } from "./sections/sectionCategoryModules";
 
 export const schemaTypes = [
   // Documents
@@ -92,4 +93,5 @@ export const schemaTypes = [
   sectionProductsCarousel,
   sectionSlider,
   sectionTicker,
+  sectionCategoryModules,
 ];

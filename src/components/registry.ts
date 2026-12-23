@@ -11,6 +11,7 @@ import SectionSpace from "./sections/SectionSpace.astro";
 import SectionProductsCarousel from "./sections/SectionProductsCarousel.astro";
 import SectionSlider from "./sections/SectionSlider.astro";
 import SectionTicker from "./sections/SectionTicker.astro";
+import SectionCategoryModules from "./sections/SectionCategoryModules.astro";
 
 export const sectionRegistry = {
   sectionHero: SectionHero,
@@ -26,6 +27,7 @@ export const sectionRegistry = {
   sectionProductsCarousel: SectionProductsCarousel,
   sectionSlider: SectionSlider,
   sectionTicker: SectionTicker,
+  sectionCategoryModules: SectionCategoryModules,
 } as const;
 
 export type SectionType = keyof typeof sectionRegistry;

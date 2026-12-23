@@ -1,0 +1,156 @@
+---
+import groq from "groq";
+import { sanityFetch } from "../../lib/sanity/client";
+import SectionProductsCarousel from "./SectionProductsCarousel.astro";
+
+type Props = {
+  title?: string;
+  subtitle?: string;
+  onlyCategories?: string[];
+  productsPerModule?: number;
+  useUtmFallback?: boolean;
+  bgColor?: string;
+  settings?: { sectionId?: string };
+};
+
+const {
+  title,
+  subtitle,
+  onlyCategories,
+  productsPerModule = 10,
+  useUtmFallback = true,
+  bgColor,
+  settings,
+} = Astro.props as Props;
+
+type Cat = {
+  _id: string;
+  title: string;
+  slug: string;
+  parentId?: string | null;
+  order?: number;
+  count: number;
+};
+
+const cats = await sanityFetch<Cat[]>({
+  query: groq`*[_type == "productCategory" && defined(slug.current)] | order(order asc, title asc) {
+    _id, title, "slug": slug.current, "parentId": parent._ref, order,
+    "count": count(*[_type == "catalogItem" && published != false && category._ref == ^._id])
+  }`,
+});
+
+const byId = new Map(cats.map((c) => [c._id, c]));
+
+/** Cadena de ancestros (incluida la propia categoría), de hijo a raíz. */
+function lineage(c: Cat): Cat[] {
+  const out: Cat[] = [];
+  let cur: Cat | undefined = c;
+  const seen = new Set<string>();
+  while (cur && !seen.has(cur._id)) {
+    out.push(cur);
+    seen.add(cur._id);
+    cur = cur.parentId ? byId.get(cur.parentId) : undefined;
+  }
+  return out;
+}
+
+const norm = (s: string) =>
+  s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+// ── Origen de la visita ───────────────────────────────────
+const params = Astro.url.searchParams;
+const catParam = params.get("cat");
+let tokens: string[] = [];
+let matchMode: "exact" | "contains" = "exact";
+
+if (catParam) {
+  // "padre/hijo" → se usa el último segmento
+  tokens = catParam.split(",").map((t) => norm(t.split("/").pop() ?? "")).filter(Boolean);
+} else if (useUtmFallback) {
+  const utm = [params.get("utm_campaign"), params.get("utm_content")].filter(Boolean) as string[];
+  tokens = utm.map(norm).filter(Boolean);
+  matchMode = "contains";
+}
+
+const tokenMatches = (slug: string) =>
+  tokens.some((t) => (matchMode === "exact" ? t === slug : `-${t}-`.includes(`-${slug}-`)));
+
+// Restricción configurada en el módulo (padre incluye a sus hijos)
+const allowed = (c: Cat) =>
+  !onlyCategories?.length || lineage(c).some((a) => onlyCategories.includes(a._id));
+
+let candidates = cats.filter((c) => c.count > 0 && allowed(c));
+
+// Filtro por campaña: la categoría o cualquiera de sus ancestros coincide
+let filtered = false;
+if (tokens.length) {
+  const matched = candidates.filter((c) => lineage(c).some((a) => tokenMatches(a.slug)));
+  if (matched.length) {
+    candidates = matched;
+    filtered = true;
+  }
+}
+
+// Orden: por raíz y luego por profundidad (padre antes que hijos)
+const rootOrder = (c: Cat) => {
+  const l = lineage(c);
+  const root = l[l.length - 1];
+  return [root.order ?? 0, root.title, l.length, c.order ?? 0, c.title] as const;
+};
+candidates.sort((a, b) => {
+  const x = rootOrder(a), y = rootOrder(b);
+  for (let i = 0; i < x.length; i++) {
+    if (x[i] < y[i]) return -1;
+    if (x[i] > y[i]) return 1;
+  }
+  return 0;
+});
+
+const modules = candidates.map((c) => {
+  const l = lineage(c);
+  const parent = l[1];
+  return {
+    ...c,
+    label: parent ? `${parent.title} · ${c.title}` : c.title,
+  };
+});
+
+const bg = bgColor && bgColor !== "none" ? bgColor : null;
+const bgTheme = bg === "#000000" ? "section--on-dark"
+  : (bg === "#ffffff" || bg?.toLowerCase() === "#ffd700") ? "section--on-light" : "";
+const limit = Math.min(Math.max(1, Number(productsPerModule) || 10), 10);
+---
+
+{(title || subtitle || filtered) && (
+  <section id={settings?.sectionId} class={`section catmods ${bgTheme}`} style={bg ? `background-color:${bg}` : undefined}>
+    <div class="container">
+      <header class="catmods__header">
+        {title && <h2 class="catmods__title">{title}</h2>}
+        {subtitle && <p class="catmods__subtitle">{subtitle}</p>}
+        {filtered && (
+          <a class="catmods__all" href={Astro.url.pathname}>Ver todas las categorías</a>
+        )}
+      </header>
+    </div>
+  </section>
+)}
+
+{modules.map((m) => (
+  <SectionProductsCarousel
+    title={m.label}
+    sourceType="recent"
+    limit={limit}
+    categoryFilterRef={m._id}
+    cta={{ label: "Ver todo", url: `/catalogo/categoria/${m.slug}`, style: "ghost" }}
+    bgColor={bgColor}
+    settings={{ sectionId: m.slug }}
+  />
+))}
+
+<style>
+  .catmods__header { margin-bottom: 8px; }
+  .catmods__title { font-size: clamp(1.6rem, 3.2vw, 2.4rem); margin: 0 0 10px; font-weight: 700; }
+  .catmods__subtitle { opacity: .65; font-size: 1.05rem; line-height: 1.6; margin: 0; }
+  .catmods__all { display: inline-block; margin-top: 12px; font-size: .9rem; font-weight: 600; text-decoration: underline; color: inherit; opacity: .8; }
+  .catmods__all:hover { opacity: 1; }
+</style>

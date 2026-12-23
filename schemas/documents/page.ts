@@ -96,6 +96,7 @@ export const page = defineType({
         { type: "sectionProductsCarousel" },
         { type: "sectionSlider" },
         { type: "sectionTicker" },
+        { type: "sectionCategoryModules" },
         { type: "sectionSharedRef" },
       ],
     }),
