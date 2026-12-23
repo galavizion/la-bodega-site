@@ -1,4 +1,5 @@
 ---
+import { normalizeHref, waAttrs } from "../../lib/contact";
 import { urlFor } from "../../lib/sanity/image";
 
 type Slide = {
@@ -53,7 +54,7 @@ const uid = `slider-${Math.random().toString(36).slice(2, 8)}`;
                     {slide.title && <h2>{slide.title}</h2>}
                     {slide.text && <p>{slide.text}</p>}
                     {slide.buttonLabel && slide.buttonUrl && (
-                      <a class="btn btn--primary" href={slide.buttonUrl}>{slide.buttonLabel}</a>
+                      <a class="btn btn--primary" href={normalizeHref(slide.buttonUrl)} {...waAttrs(slide.buttonUrl)}>{slide.buttonLabel}</a>
                     )}
                   </div>
                 </div>

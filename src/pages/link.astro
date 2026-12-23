@@ -1,5 +1,6 @@
 ---
 import { sanityFetch } from "../lib/sanity/client";
+import { telHref, normalizeHref, waAttrs } from "../lib/contact";
 import { LINK_BIO_QUERY, SITE_SETTINGS_QUERY } from "../lib/sanity/queries";
 
 export const prerender = false;
@@ -73,7 +74,7 @@ const iconMap: Record<string, string> = {
     {tagline && <p class="bio__tagline">{tagline}</p>}
 
     {phone && (
-      <a href={`tel:${phone}`} class="bio__contact">
+      <a href={telHref(phone) ?? undefined} class="bio__contact">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07A19.5 19.5 0 0 1 4.69 12a19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 3.6 1.24h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L7.91 8.82a16 16 0 0 0 6.12 6.12l.95-.95a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
         {phone}
       </a>
@@ -89,7 +90,7 @@ const iconMap: Record<string, string> = {
     {links.length > 0 && (
       <nav class="bio__links" aria-label="Enlaces">
         {links.map((link: any) => (
-          <a href={link.url} class="bio__link" target="_blank" rel="noopener noreferrer">
+          <a href={normalizeHref(link.url)} {...waAttrs(link.url)} class="bio__link" target="_blank" rel="noopener noreferrer">
             {link.icon && link.icon !== "none" && iconMap[link.icon] && (
               <span class="bio__link-icon" set:html={iconMap[link.icon]} />
             )}
@@ -102,7 +103,7 @@ const iconMap: Record<string, string> = {
     {socialItems.length > 0 && (
       <div class="bio__social" aria-label="Redes sociales">
         {socialItems.map((s) => (
-          <a href={s.url} aria-label={s.label} target="_blank" rel="noopener noreferrer">
+          <a href={s.url} {...(s.key === "whatsapp" ? { id: "sendbtn" } : {})} aria-label={s.label} target="_blank" rel="noopener noreferrer">
             <span set:html={iconMap[s.key] ?? ""} />
             {s.label}
           </a>

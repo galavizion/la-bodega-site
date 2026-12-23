@@ -291,7 +291,7 @@ const waNumber = whatsapp.replace(/\D/g, "");
     // Enlaces: solo a WhatsApp o a páginas de este sitio.
     const linked = safe.replace(
       /\[([^\]\n]+)\]\(((?:https:\/\/wa\.me\/\d+|\/(?!\/))[^\s)"']*)\)|(https:\/\/wa\.me\/\d+)/g,
-      (m, label, url, bare) => `<a href="${url || bare}" target="_blank" rel="noopener">${label || "Abrir WhatsApp"}</a>`
+      (m, label, url, bare) => `<a${/^https:\/\/wa\.me\//.test(url || bare) ? ' id="sendbtn"' : ""} href="${url || bare}" target="_blank" rel="noopener">${label || "Abrir WhatsApp"}</a>`
     );
     bubble.innerHTML = linked.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
                              .replace(/\n/g, "<br>");

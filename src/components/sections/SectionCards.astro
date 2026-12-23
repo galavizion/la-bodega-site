@@ -1,4 +1,5 @@
 ---
+import { normalizeHref, waAttrs } from "../../lib/contact";
 import { urlFor } from "../../lib/sanity/image";
 
 type CardItem = {
@@ -73,7 +74,7 @@ const bgTheme = bg === "#000000" ? "section--on-dark"
               {item.title && <h3 class="card__title">{item.title}</h3>}
               {item.description && <p class="card__desc">{item.description}</p>}
               {item.linkUrl && item.linkLabel && (
-                <a class="card__link" href={item.linkUrl}>{item.linkLabel} →</a>
+                <a class="card__link" href={normalizeHref(item.linkUrl)} {...waAttrs(item.linkUrl)}>{item.linkLabel} →</a>
               )}
             </div>
           </article>
@@ -83,7 +84,7 @@ const bgTheme = bg === "#000000" ? "section--on-dark"
 
     {cta?.label && cta?.url && (
       <div class="cards__cta">
-        <a class="btn btn--primary" href={cta.url}>{cta.label}</a>
+        <a class="btn btn--primary" href={normalizeHref(cta.url)} {...waAttrs(cta.url)}>{cta.label}</a>
       </div>
     )}
   </div>

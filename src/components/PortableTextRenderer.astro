@@ -2,6 +2,21 @@
 import React from "react";
 import { PortableText } from "@portabletext/react";
 import { urlFor } from "../lib/sanity/image";
+import { telHref } from "../lib/contact";
+
+// Teléfonos escritos como texto ("+52 81 4491 6087", "81 8286 4100") → enlace tel:
+const PHONE_RE = /(\+\d{1,3}[\s.-]?\(?\d{2,3}\)?[\s.-]?\d{3,4}[\s.-]?\d{4}|\b\d{2,3}[\s-]\d{3,4}[\s-]\d{4}\b)/g;
+function linkifyPhones(children: any): any {
+  return React.Children.map(children, (child: any, i: number) => {
+    if (typeof child !== "string") return child;
+    const parts = child.split(PHONE_RE);
+    if (parts.length === 1) return child;
+    return parts.map((part, j) => {
+      const href = j % 2 === 1 ? telHref(part) : null;
+      return href ? React.createElement("a", { key: `${i}-${j}`, href }, part) : part;
+    });
+  });
+}
 
 type PTProps = { value: unknown };
 const { value } = Astro.props as PTProps;
@@ -9,6 +24,10 @@ const { value } = Astro.props as PTProps;
 type PTTypeComponentProps = { value: any };
 
 const components = {
+  block: {
+    normal: ({ children }: { children?: any }) =>
+      React.createElement("p", null, linkifyPhones(children)),
+  },
   types: {
     image: ({ value }: PTTypeComponentProps) => {
       const src = value

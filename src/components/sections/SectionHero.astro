@@ -1,4 +1,5 @@
 ---
+import { normalizeHref, waAttrs } from "../../lib/contact";
 import { urlFor } from "../../lib/sanity/image";
 
 type Props = {
@@ -138,8 +139,8 @@ const overlayOpacity = Math.min(90, Math.max(0, bgOverlay ?? 40)) / 100;
             )}
 
             <div class="hero__cta">
-              {primaryCta?.url   && <a class="btn btn--primary" href={primaryCta.url}>{primaryCta.label}</a>}
-              {secondaryCta?.url && <a class="btn btn--ghost"   href={secondaryCta.url}>{secondaryCta.label}</a>}
+              {primaryCta?.url   && <a class="btn btn--primary" href={normalizeHref(primaryCta.url)} {...waAttrs(primaryCta.url)}>{primaryCta.label}</a>}
+              {secondaryCta?.url && <a class="btn btn--ghost"   href={normalizeHref(secondaryCta.url)} {...waAttrs(secondaryCta.url)}>{secondaryCta.label}</a>}
             </div>
           </div>
 
@@ -172,8 +173,8 @@ const overlayOpacity = Math.min(90, Math.max(0, bgOverlay ?? 40)) / 100;
         )}
 
         <div class="hero__cta">
-          {primaryCta?.url   && <a class="btn btn--primary" href={primaryCta.url}>{primaryCta.label}</a>}
-          {secondaryCta?.url && <a class="btn btn--ghost"   href={secondaryCta.url}>{secondaryCta.label}</a>}
+          {primaryCta?.url   && <a class="btn btn--primary" href={normalizeHref(primaryCta.url)} {...waAttrs(primaryCta.url)}>{primaryCta.label}</a>}
+          {secondaryCta?.url && <a class="btn btn--ghost"   href={normalizeHref(secondaryCta.url)} {...waAttrs(secondaryCta.url)}>{secondaryCta.label}</a>}
         </div>
       </div>
 
@@ -220,8 +221,8 @@ const overlayOpacity = Math.min(90, Math.max(0, bgOverlay ?? 40)) / 100;
                 </ul>
               )}
               <div class="hero__cta">
-                {primaryCta?.url   && <a class="btn btn--primary" href={primaryCta.url}>{primaryCta.label}</a>}
-                {secondaryCta?.url && <a class="btn btn--ghost"   href={secondaryCta.url}>{secondaryCta.label}</a>}
+                {primaryCta?.url   && <a class="btn btn--primary" href={normalizeHref(primaryCta.url)} {...waAttrs(primaryCta.url)}>{primaryCta.label}</a>}
+                {secondaryCta?.url && <a class="btn btn--ghost"   href={normalizeHref(secondaryCta.url)} {...waAttrs(secondaryCta.url)}>{secondaryCta.label}</a>}
               </div>
             </div>
           </div>
@@ -247,8 +248,8 @@ const overlayOpacity = Math.min(90, Math.max(0, bgOverlay ?? 40)) / 100;
           </ul>
         )}
         <div class="hero__cta">
-          {primaryCta?.url   && <a class="btn btn--primary" href={primaryCta.url}>{primaryCta.label}</a>}
-          {secondaryCta?.url && <a class="btn btn--ghost"   href={secondaryCta.url}>{secondaryCta.label}</a>}
+          {primaryCta?.url   && <a class="btn btn--primary" href={normalizeHref(primaryCta.url)} {...waAttrs(primaryCta.url)}>{primaryCta.label}</a>}
+          {secondaryCta?.url && <a class="btn btn--ghost"   href={normalizeHref(secondaryCta.url)} {...waAttrs(secondaryCta.url)}>{secondaryCta.label}</a>}
         </div>
       </div>
 

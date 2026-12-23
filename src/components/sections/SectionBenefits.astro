@@ -1,4 +1,5 @@
 ---
+import { normalizeHref, waAttrs } from "../../lib/contact";
 type Theme = "transparent" | "light";
 
 type SectionSettings = {
@@ -126,7 +127,7 @@ function getIcon(key: string): string | null {
 
     {cta?.label && cta?.url && (
       <div class="benefits__cta">
-        <a class="btn btn--primary" href={cta.url}>{cta.label}</a>
+        <a class="btn btn--primary" href={normalizeHref(cta.url)} {...waAttrs(cta.url)}>{cta.label}</a>
       </div>
     )}
   </div>

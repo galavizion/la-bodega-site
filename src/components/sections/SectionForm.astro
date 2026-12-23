@@ -1,4 +1,5 @@
 ---
+import { normalizeHref, waAttrs } from "../../lib/contact";
 import { client as sanityClient } from "../../lib/sanity/client";
 import groq from "groq";
 
@@ -64,6 +65,8 @@ const formId = `form-${Math.random().toString(36).slice(2, 7)}`;
 const waPhone  = (whatsappFallback?.phone || globalPhone).replace(/\D/g, "");
 const waLabel  = whatsappFallback?.label  ?? "O escríbenos por WhatsApp";
 const waActive = waPhone;
+// Formularios de contacto/cotización: los mide GTM con la clase wpcf7-form (el boletín no).
+const isContactForm = formType === "contact" || formType === "quote";
 ---
 
 <section id={sectionId} class={`section form-section ${bgTheme}`} style={`${bg ? `background-color:${bg};` : ''}--section-bg:${bg ?? '#000000'}`}>
@@ -76,11 +79,12 @@ const waActive = waPhone;
         {subtitle && <p  class="form-copy__sub">{subtitle}</p>}
 
         {cta?.label && cta?.url && (
-          <a class="btn btn--primary" href={cta.url} style="display:inline-flex;margin-bottom:16px">{cta.label}</a>
+          <a class="btn btn--primary" href={normalizeHref(cta.url)} {...waAttrs(cta.url)} style="display:inline-flex;margin-bottom:16px">{cta.label}</a>
         )}
 
         {waActive && (
           <a
+            id="sendbtn"
             class="wa-btn"
             href={`https://wa.me/${waPhone}`}
             target="_blank"
@@ -97,7 +101,7 @@ const waActive = waPhone;
       <!-- Columna derecha: formulario -->
       <form
         id={formId}
-        class="form-card"
+        class={`form-card${isContactForm ? " wpcf7-form" : ""}`}
         data-form-type={formType}
         data-success={successMessage}
         novalidate
@@ -170,6 +174,7 @@ const waActive = waPhone;
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       const f = e.target;
+      f.classList.remove("sent"); // "sent" solo vale para el envío que acaba de confirmar el servidor
       const status = document.getElementById(f.id + "-status");
       const btn = f.querySelector(".form-btn");
       const label = btn.querySelector(".form-btn__label");
@@ -199,14 +204,16 @@ const waActive = waPhone;
           }),
         });
 
-        if (res.ok) {
+        const d = await res.json().catch(() => ({}));
+        if (res.ok && d.ok === true) {
           status.textContent = f.dataset.success;
           status.className = "form-status form-status--ok";
           f.reset();
+          // Solo cuenta como enviado si el servidor lo guardó (no si descartó un bot).
+          if (!d.ignored && f.classList.contains("wpcf7-form")) f.classList.add("sent");
           window.dataLayer = window.dataLayer || [];
           window.dataLayer.push({ event: "formulario", formType: f.dataset.formType });
         } else {
-          const d = await res.json().catch(() => ({}));
           status.textContent = d.error ?? "Ocurrió un error. Intenta de nuevo.";
           status.className = "form-status form-status--err";
         }

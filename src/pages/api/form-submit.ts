@@ -32,7 +32,7 @@ export const POST: APIRoute = async ({ request }) => {
 
   // ── Honeypot — bot llenó el campo oculto ───────────────────────────────────
   if (fields._hp_website) {
-    return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    return new Response(JSON.stringify({ ok: true, ignored: true }), { status: 200 });
   }
   delete fields._hp_website;
 

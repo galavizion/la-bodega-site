@@ -1335,3 +1335,8 @@ html.menu-open, html.menu-open body { overflow: hidden; }
 .no-scroll{
   overflow: hidden;
 }
+
+/* GTM: el clic debe caer siempre en el enlace (id="sendbtn"), no en su texto ni en sus íconos */
+#sendbtn * {
+  pointer-events: none;
+}

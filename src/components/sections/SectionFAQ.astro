@@ -1,4 +1,5 @@
 ---
+import { normalizeHref, waAttrs } from "../../lib/contact";
 type FAQItem = {
   _key?: string;
   question: string;
@@ -63,7 +64,7 @@ const bgTheme = bg === "#000000" ? "section--on-dark"
 
     {cta?.label && cta?.url && (
       <div class="faq__cta">
-        <a class="btn btn--primary" href={cta.url}>{cta.label}</a>
+        <a class="btn btn--primary" href={normalizeHref(cta.url)} {...waAttrs(cta.url)}>{cta.label}</a>
       </div>
     )}
   </div>

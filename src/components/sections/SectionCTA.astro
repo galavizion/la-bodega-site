@@ -1,4 +1,5 @@
 ---
+import { normalizeHref, waAttrs } from "../../lib/contact";
 type CTA = { label: string; href: string };
 
 const {
@@ -39,9 +40,9 @@ const bgTheme = bg === "#000000" ? "section--on-dark"
         <p>{resolvedSubtitle}</p>
       </div>
       <div class="cta__actions">
-        <a class="btn btn--primary" href={resolvedPrimary.href}>{resolvedPrimary.label}</a>
+        <a class="btn btn--primary" href={normalizeHref(resolvedPrimary.href)} {...waAttrs(resolvedPrimary.href)}>{resolvedPrimary.label}</a>
         {secondaryCta?.href ? (
-          <a class="btn btn--ghost" href={secondaryCta.href}>{secondaryCta.label}</a>
+          <a class="btn btn--ghost" href={normalizeHref(secondaryCta.href)} {...waAttrs(secondaryCta.href)}>{secondaryCta.label}</a>
         ) : null}
       </div>
     </div>
