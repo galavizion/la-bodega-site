@@ -1,6 +1,6 @@
 ---
 import { normalizeHref, waAttrs } from "../../lib/contact";
-type CTA = { label: string; href: string };
+type CTA = { label: string; href?: string; url?: string };
 
 const {
   title,
@@ -24,7 +24,11 @@ const sectionId = settings?.sectionId;
 
 const resolvedTitle = title ?? "¿Listo para hacerlo bien?";
 const resolvedSubtitle = subtitle ?? "Dime qué estás construyendo y te digo cómo lo haría para que convierta.";
-const resolvedPrimary = primaryCta ?? { label: "Contáctame", href: "/contacto" };
+// El esquema de Sanity guarda la URL como `url`; se acepta también `href`.
+const withHref = (c?: CTA | null) => (c ? { label: c.label, href: c.href ?? c.url ?? "" } : null);
+const primary = withHref(primaryCta);
+const secondary = withHref(secondaryCta);
+const resolvedPrimary = primary?.href ? primary : { label: "Contáctame", href: "/contacto" };
 
 const bg = bgColor && bgColor !== "none" ? bgColor : null;
 const bgTheme = bg === "#000000" ? "section--on-dark"
@@ -41,8 +45,8 @@ const bgTheme = bg === "#000000" ? "section--on-dark"
       </div>
       <div class="cta__actions">
         <a class="btn btn--primary" href={normalizeHref(resolvedPrimary.href)} {...waAttrs(resolvedPrimary.href)}>{resolvedPrimary.label}</a>
-        {secondaryCta?.href ? (
-          <a class="btn btn--ghost" href={normalizeHref(secondaryCta.href)} {...waAttrs(secondaryCta.href)}>{secondaryCta.label}</a>
+        {secondary?.href ? (
+          <a class="btn btn--ghost" href={normalizeHref(secondary.href)} {...waAttrs(secondary.href)}>{secondary.label}</a>
         ) : null}
       </div>
     </div>
