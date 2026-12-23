@@ -534,6 +534,46 @@ const waNumber = whatsapp.replace(/\D/g, "");
     }, 4000);
   }
 
+  // ── Página /productos (campañas) ───────────────────────
+  // Quien llega aquí viene de un anuncio y ya sabe qué busca. Se le saluda como lo haría un
+  // vendedor que conoce su interés: con una frase corta sobre la categoría de la campaña
+  // (?cat= o utm_campaign/utm_content, igual que el módulo de categorías) y una pregunta fácil.
+  const CAMPAIGN_GREETINGS = [
+    ["lubricantes-y-selladores", "¿Qué vas a sellar o lubricar? Te digo cuál te sirve."],
+    ["conexiones-ranuradas", "¿Qué conexión ranurada buscas: codo, tee, cople…? Dime la medida y te muestro lo que tenemos."],
+    ["equipos-vs-incendio", "¿Es para un proyecto nuevo o para reponer un equipo? Cuéntame y te oriento."],
+    ["soporteria", "Si estás armando una instalación, te ayudo con la soportería. ¿De qué diámetro es la tubería?"],
+    ["valvulas", "Veo que buscas válvulas. ¿Qué medida necesitas y para qué sistema, para ir directo a la correcta?"],
+  ];
+  const GREETING_DEFAULT = "Soy el asistente de La Bodega del Instalador. Dime qué material buscas y la medida, y te lo encuentro.";
+
+  function campaignGreeting() {
+    const q = new URLSearchParams(location.search);
+    const norm = (v) => "-" + (v || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") + "-";
+    const hay = [norm(q.get("cat")), norm(q.get("utm_campaign")), norm(q.get("utm_content"))];
+    const hit = CAMPAIGN_GREETINGS.find(([slug]) => hay.some((h) => h.includes("-" + slug + "-")));
+    return "Hola 👋 " + (hit ? hit[1] : GREETING_DEFAULT);
+  }
+
+  if (location.pathname.replace(/\/+$/, "") === "/productos" && read(sessionStorage, "bdi_prod_asked") !== "1") {
+    setTimeout(() => {
+      if (document.hidden || !canShowTeaser()) return;
+      if (document.activeElement?.matches("input, textarea, select")) return;
+      const text = campaignGreeting();
+      store(sessionStorage, "bdi_prod_asked", "1");
+      hideTeaser();
+      teaserText.textContent = text;
+      followUp = text;
+      teaser.hidden = false;
+      const count = Number(read(sessionStorage, "bdi_teaser_count") || 0);
+      store(sessionStorage, "bdi_teaser_count", String(count + 1));
+      store(sessionStorage, "bdi_teaser_at", String(Date.now()));
+      mood("wink", 1400);
+      teaserTimer = setTimeout(hideTeaser, 15000);
+    }, 5000);
+  }
+
   teaserText.addEventListener("click", continueTeaser);
   document.getElementById("chatTeaserClose").addEventListener("click", hideTeaser);
   document.getElementById("chatTeaserMute").addEventListener("click", () => {
