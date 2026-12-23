@@ -1,0 +1,82 @@
+---
+import "../styles/strip.css";
+// "Vistos recientemente": se guarda solo en el navegador del visitante (localStorage).
+// Con `track` registra el producto de la página actual; siempre muestra los demás.
+type Props = {
+  track?: { slug: string; title: string; image?: string | null; url: string; brand?: string | null };
+  title?: string;
+};
+const { track, title = "Vistos recientemente" } = Astro.props as Props;
+---
+
+<section class="strip rv" aria-label={title} hidden data-rv data-track={track ? JSON.stringify(track) : ""}>
+  <h2 class="strip__title">{title}</h2>
+  <div class="strip__row" data-rv-row></div>
+</section>
+
+<script>
+  const KEY = "lb_recent";
+  const MAX = 12;
+  const SHOW = 8;
+
+  // Respeta «No rastrear» / Global Privacy Control: no guarda ni muestra nada.
+  const nav = navigator as Navigator & { globalPrivacyControl?: boolean };
+  const optedOut = nav.doNotTrack === "1" || (window as any).doNotTrack === "1" || nav.globalPrivacyControl === true;
+
+  type Rec = { slug: string; title: string; image?: string | null; url: string; brand?: string | null };
+
+  function read(): Rec[] {
+    try {
+      const v = JSON.parse(localStorage.getItem(KEY) || "[]");
+      return Array.isArray(v) ? v.filter((x) => x && typeof x.slug === "string" && typeof x.url === "string") : [];
+    } catch { return []; }
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-rv]").forEach((box) => {
+    if (optedOut) return;
+
+    let list = read();
+    let current: string | null = null;
+
+    const raw = box.dataset.track;
+    if (raw) {
+      try {
+        const rec = JSON.parse(raw) as Rec;
+        current = rec.slug;
+        list = [rec, ...list.filter((x) => x.slug !== rec.slug)].slice(0, MAX);
+        localStorage.setItem(KEY, JSON.stringify(list));
+      } catch { /* almacenamiento bloqueado: se ignora */ }
+    }
+
+    const shown = list.filter((x) => x.slug !== current).slice(0, SHOW);
+    const row = box.querySelector<HTMLElement>("[data-rv-row]");
+    if (!row || !shown.length) return;
+
+    for (const r of shown) {
+      const a = document.createElement("a");
+      a.className = "strip__card";
+      a.href = r.url;
+
+      const imgWrap = document.createElement("div");
+      imgWrap.className = "strip__img";
+      if (r.image) {
+        const img = document.createElement("img");
+        img.src = r.image; img.alt = r.title; img.loading = "lazy"; img.decoding = "async";
+        imgWrap.appendChild(img);
+      }
+      a.appendChild(imgWrap);
+
+      if (r.brand) {
+        const b = document.createElement("span");
+        b.className = "strip__brand"; b.textContent = r.brand;
+        a.appendChild(b);
+      }
+      const n = document.createElement("span");
+      n.className = "strip__name"; n.textContent = r.title;
+      a.appendChild(n);
+
+      row.appendChild(a);
+    }
+    box.hidden = false;
+  });
+</script>

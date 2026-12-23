@@ -1,0 +1,108 @@
+---
+import groq from "groq";
+import { sanityFetch } from "../lib/sanity/client";
+import { urlFor } from "../lib/sanity/image";
+import { resolveMarkup } from "../lib/pricing";
+import "../styles/strip.css";
+
+type Props = {
+  excludeId?: string;
+  categoryId?: string | null;
+  parentCategoryId?: string | null;
+  brand?: string | null;
+  settings?: any;
+  title?: string;
+  limit?: number;
+};
+
+const {
+  excludeId = "",
+  categoryId = null,
+  parentCategoryId = null,
+  brand = null,
+  settings,
+  title = "Productos relacionados",
+  limit = 8,
+} = Astro.props as Props;
+
+const FIELDS = groq`{
+  _id, title, "slug": slug.current, brand, coverImage, imageUrl, disableMarkup,
+  "price": coalesce(price, variants[price != null][0].price),
+  "categoryPricing": category->{
+    markupPercent, "parentMarkupPercent": parent->markupPercent
+  }
+}`;
+const BASE = `_type == "catalogItem" && defined(slug.current) && published != false && _id != $excludeId
+  && (!defined(familySlug) || isFamilyRepresentative == true)`;
+
+type Item = {
+  _id: string; title: string; slug: string; brand?: string; coverImage?: any; imageUrl?: string;
+  price?: number | null; disableMarkup?: boolean; categoryPricing?: any;
+};
+
+let items: Item[] = [];
+
+// 1) Misma categoría
+if (categoryId) {
+  items = await sanityFetch<Item[]>({
+    query: `*[${BASE} && category._ref == $categoryId] | order(featured desc, _createdAt desc)[0...${limit}] ${FIELDS}`,
+    params: { excludeId, categoryId },
+  });
+}
+
+// 2) Completar con categorías hermanas / padre / misma marca
+if (items.length < limit) {
+  const have = items.map((i) => i._id);
+  const more = await sanityFetch<Item[]>({
+    query: `*[${BASE} && !(_id in $have) && (
+      ($parentId != "" && (category._ref == $parentId || category->parent._ref == $parentId))
+      || ($categoryId != "" && category->parent._ref == $categoryId)
+      || ($brand != "" && brand == $brand)
+    )] | order(featured desc, _createdAt desc)[0...${limit - items.length}] ${FIELDS}`,
+    params: {
+      excludeId,
+      have,
+      categoryId: categoryId ?? "",
+      parentId: parentCategoryId ?? "",
+      brand: brand ?? "",
+    },
+  });
+  items = items.concat(more);
+}
+
+const catalogOnlyMode: boolean = settings?.catalogOnlyMode === true;
+const shopCurrency: string = settings?.shopCurrency ?? "USD";
+const usdRate: number = settings?.usdRate ?? 17;
+
+const cards = items.map((it) => {
+  const img = it.coverImage?.asset
+    ? urlFor(it.coverImage).width(400).height(400).quality(80).auto("format").url()
+    : (it.imageUrl ?? null);
+  let priceText: string | null = null;
+  if (!catalogOnlyMode && it.price != null) {
+    const { unit } = resolveMarkup(it.categoryPricing, settings, it);
+    const mxn = (shopCurrency === "USD" ? it.price * usdRate : it.price) * (1 + unit / 100);
+    priceText = `$${mxn.toLocaleString("es-MX", { maximumFractionDigits: 2 })} MXN`;
+  }
+  return { id: it._id, title: it.title, brand: it.brand ?? null, img, priceText, href: `/catalogo/${it.slug}/` };
+});
+---
+
+{cards.length > 0 && (
+  <section class="strip" aria-label={title}>
+    <h2 class="strip__title">{title}</h2>
+    <div class="strip__row">
+      {cards.map((c) => (
+        <a class="strip__card" href={c.href}>
+          <div class="strip__img">
+            {c.img ? <img src={c.img} alt={c.title} loading="lazy" decoding="async" /> : null}
+          </div>
+          {c.brand && <span class="strip__brand">{c.brand}</span>}
+          <span class="strip__name">{c.title}</span>
+          {c.priceText && <span class="strip__price">{c.priceText}</span>}
+        </a>
+      ))}
+    </div>
+  </section>
+)}
+

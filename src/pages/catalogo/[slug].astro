@@ -5,6 +5,8 @@ import { CATALOG_BY_SLUG, SITE_SETTINGS_QUERY } from "../../lib/sanity/queries";
 import PortableTextRenderer from "../../components/PortableTextRenderer.astro";
 import { urlFor } from "../../lib/sanity/image";
 import { resolveMarkup } from "../../lib/pricing";
+import RelatedProducts from "../../components/RelatedProducts.astro";
+import RecentlyViewed from "../../components/RecentlyViewed.astro";
 
 export const prerender = false;
 
@@ -23,6 +25,10 @@ const toMXN = (n: number) => (shopCurrency === "USD" ? n * usdRate : n) * markup
 
 const cover = item?.coverImage?.asset
   ? urlFor(item.coverImage).width(1600).quality(85).auto("format").url()
+  : (item?.imageUrl ?? null);
+
+const thumb = item?.coverImage?.asset
+  ? urlFor(item.coverImage).width(400).height(400).quality(80).auto("format").url()
   : (item?.imageUrl ?? null);
 
 const defaultPhone = (settings?.organization?.whatsapp ?? "528121087053").replace(/\D/g, "");
@@ -281,6 +287,21 @@ if (!catalogOnlyMode && basePrice != null) {
             </div>
           )}
         </section>
+      )}
+
+      {item && (
+        <>
+          <RelatedProducts
+            excludeId={item._id}
+            categoryId={item.categoryId}
+            parentCategoryId={item.parentCategoryId}
+            brand={item.brand}
+            settings={settings}
+          />
+          <RecentlyViewed
+            track={{ slug: item.slug ?? slug ?? "", title: item.title ?? "", image: thumb, url: `/catalogo/${slug}/`, brand: item.brand ?? null }}
+          />
+        </>
       )}
     </div>
   </main>

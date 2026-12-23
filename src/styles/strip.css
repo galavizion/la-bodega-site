@@ -1,0 +1,14 @@
+/* Tiras de productos: relacionados y vistos recientemente */
+.strip { margin-top: 48px; }
+.strip__title { font-size: 1.35rem; font-weight: 700; margin: 0 0 16px; color: #111; }
+.strip__row {
+  display: grid; grid-auto-flow: column; grid-auto-columns: minmax(150px, 190px);
+  gap: 16px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity;
+}
+.strip__card { display: flex; flex-direction: column; gap: 4px; text-decoration: none; color: inherit; scroll-snap-align: start; }
+.strip__img { aspect-ratio: 1 / 1; background: rgba(128,128,128,.08); border-radius: 12px; overflow: hidden; margin-bottom: 6px; }
+.strip__img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s ease; }
+.strip__card:hover .strip__img img { transform: scale(1.05); }
+.strip__brand { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; opacity: .5; }
+.strip__name { font-size: .9rem; font-weight: 700; line-height: 1.3; }
+.strip__price { font-size: .85rem; opacity: .75; }

@@ -2,6 +2,7 @@
 import BaseLayout from "../layouts/BaseLayout.astro";
 import { client as sanityClient } from "../lib/sanity/client";
 import { SITE_SETTINGS_QUERY } from "../lib/sanity/queries";
+import RecentlyViewed from "../components/RecentlyViewed.astro";
 
 const settings = await sanityClient.fetch(SITE_SETTINGS_QUERY);
 if (settings?.catalogOnlyMode) return Astro.redirect("/catalogo/", 302);
@@ -68,6 +69,8 @@ const waBase = `https://wa.me/${defaultPhone}`;
     <p class="cart-note">
       Tip: el mensaje incluye “Mis datos” para que lo llenes rápido en WhatsApp.
     </p>
+
+    <RecentlyViewed title="Quizá también te interese" />
   </main>
 
   <script is:inline>

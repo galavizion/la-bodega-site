@@ -4,6 +4,7 @@ import { client as sanityClient } from "../../lib/sanity/client";
 import { SITE_SETTINGS_QUERY } from "../../lib/sanity/queries";
 import { urlFor } from "../../lib/sanity/image";
 import { resolveMarkup } from "../../lib/pricing";
+import RecentlyViewed from "../../components/RecentlyViewed.astro";
 import { stripAccents } from "../../lib/text";
 import groq from "groq";
 
@@ -301,6 +302,8 @@ const pgRange = paginationRange(page, totalPages);
         )}
       </nav>
     )}
+
+    <RecentlyViewed />
   </main>
 
   <style>
